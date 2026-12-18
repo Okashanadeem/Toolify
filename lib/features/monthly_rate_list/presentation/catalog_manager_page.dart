@@ -189,14 +189,37 @@ class _CatalogManagerPageState extends State<CatalogManagerPage> {
     }
   }
 
-  Future<void> _downloadDemoCsv({RateSection? section}) async {
-    final csv = CsvService.generateDemoCsv(sectionName: section?.name);
+  static const String _xlsxMime =
+      'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+
+  Future<void> _downloadDemoExcel({RateSection? section}) async {
+    final bytes = CsvService.generateDemoXlsxBytes(sectionName: section?.name);
     final fileName = section != null
-        ? 'demo_section_items.csv'
-        : 'demo_rate_list.csv';
-    final file = await CsvService.writeTempCsvFile(fileName, csv);
+        ? 'demo_section_items.xlsx'
+        : 'demo_rate_list.xlsx';
+    final file = await CsvService.writeTempBytesFile(fileName, bytes);
     await Share.shareXFiles(
-      [XFile(file.path, mimeType: 'text/csv')],
+      [XFile(file.path, mimeType: _xlsxMime)],
+      subject: fileName,
+    );
+  }
+
+  Future<void> _exportCurrentExcel({RateSection? onlySection}) async {
+    if (_store.items.isEmpty) {
+      _showSnack('No items to export.');
+      return;
+    }
+    final bytes = CsvService.exportCatalogXlsxBytes(
+      sections: _store.sections,
+      items: _store.items,
+      onlySectionId: onlySection?.id,
+    );
+    final fileName = onlySection != null
+        ? 'section_items.xlsx'
+        : 'current_rate_list_items.xlsx';
+    final file = await CsvService.writeTempBytesFile(fileName, bytes);
+    await Share.shareXFiles(
+      [XFile(file.path, mimeType: _xlsxMime)],
       subject: fileName,
     );
   }
@@ -221,30 +244,49 @@ class _CatalogManagerPageState extends State<CatalogManagerPage> {
     );
   }
 
-  Future<void> _uploadCsv({RateSection? targetSection}) async {
+  Future<void> _uploadBulkFile({RateSection? targetSection}) async {
     final result = await FilePicker.platform.pickFiles(
       type: FileType.custom,
-      allowedExtensions: ['csv', 'txt'],
+      allowedExtensions: ['xlsx', 'csv', 'txt'],
       withData: true,
     );
     if (result == null || result.files.isEmpty) return;
 
     final picked = result.files.first;
-    String rawCsv;
-    if (picked.bytes != null) {
-      rawCsv = utf8.decode(picked.bytes!, allowMalformed: true);
-    } else if (picked.path != null) {
-      rawCsv = await File(picked.path!).readAsString();
-    } else {
-      _showSnack('Could not read selected file.');
-      return;
-    }
+    final ext = (picked.extension ?? '').toLowerCase();
+    final isXlsx = ext == 'xlsx' || picked.name.toLowerCase().endsWith('.xlsx');
 
-    final preview = CsvService.parseAndValidate(
-      rawCsv: rawCsv,
-      existingSections: _store.sections,
-      targetSectionName: targetSection?.name,
-    );
+    final CsvImportPreview preview;
+    if (isXlsx) {
+      final bytes = picked.bytes ??
+          (picked.path != null
+              ? await File(picked.path!).readAsBytes()
+              : null);
+      if (bytes == null) {
+        _showSnack('Could not read selected Excel file.');
+        return;
+      }
+      preview = CsvService.parseAndValidateXlsx(
+        bytes: bytes,
+        existingSections: _store.sections,
+        targetSectionName: targetSection?.name,
+      );
+    } else {
+      String rawCsv;
+      if (picked.bytes != null) {
+        rawCsv = utf8.decode(picked.bytes!, allowMalformed: true);
+      } else if (picked.path != null) {
+        rawCsv = await File(picked.path!).readAsString();
+      } else {
+        _showSnack('Could not read selected file.');
+        return;
+      }
+      preview = CsvService.parseAndValidate(
+        rawCsv: rawCsv,
+        existingSections: _store.sections,
+        targetSectionName: targetSection?.name,
+      );
+    }
 
     if (!mounted) return;
 
@@ -254,7 +296,7 @@ class _CatalogManagerPageState extends State<CatalogManagerPage> {
         title: Text(
           targetSection != null
               ? 'Import into "${targetSection.name}"'
-              : 'CSV Import Preview',
+              : 'Import Preview',
         ),
         content: SingleChildScrollView(
           child: Column(
@@ -375,24 +417,33 @@ class _CatalogManagerPageState extends State<CatalogManagerPage> {
                           ),
                           const SizedBox(width: 8),
                           FilledButton.tonalIcon(
-                            onPressed: () => _uploadCsv(),
+                            onPressed: () => _uploadBulkFile(),
                             icon: const Icon(Icons.upload_file, size: 18),
-                            label: const Text('Bulk Upload CSV'),
+                            label: const Text('Bulk Upload (Excel/CSV)'),
+                          ),
+                          const SizedBox(width: 8),
+                          OutlinedButton.icon(
+                            onPressed: _store.items.isEmpty
+                                ? null
+                                : () => _exportCurrentExcel(),
+                            icon: const Icon(Icons.download, size: 18),
+                            label: const Text('Export Excel'),
                           ),
                           const SizedBox(width: 8),
                           OutlinedButton.icon(
                             onPressed: _store.items.isEmpty
                                 ? null
                                 : () => _exportCurrentCsv(),
-                            icon: const Icon(Icons.download, size: 18),
+                            icon: const Icon(Icons.table_rows_outlined,
+                                size: 18),
                             label: const Text('Export CSV'),
                           ),
                           const SizedBox(width: 8),
                           OutlinedButton.icon(
-                            onPressed: () => _downloadDemoCsv(),
+                            onPressed: () => _downloadDemoExcel(),
                             icon: const Icon(Icons.description_outlined,
                                 size: 18),
-                            label: const Text('Demo CSV'),
+                            label: const Text('Demo Excel'),
                           ),
                         ],
                       ),
@@ -425,7 +476,7 @@ class _CatalogManagerPageState extends State<CatalogManagerPage> {
                               ),
                               const SizedBox(height: 6),
                               Text(
-                                'Tap "Add Section" to create items manually, or "Bulk Upload CSV" to import from a spreadsheet.',
+                                'Tap "Add Section" to create items manually, or "Bulk Upload (Excel/CSV)" to import from Excel or CSV.',
                                 textAlign: TextAlign.center,
                                 style: textTheme.bodyMedium?.copyWith(
                                   color: colorScheme.onSurfaceVariant,
@@ -517,10 +568,14 @@ class _CatalogManagerPageState extends State<CatalogManagerPage> {
                                           switch (action) {
                                             case 'rename':
                                               _showSectionDialog(existing: sec);
-                                            case 'upload_csv':
-                                              _uploadCsv(targetSection: sec);
-                                            case 'demo_csv':
-                                              _downloadDemoCsv(section: sec);
+                                            case 'upload_file':
+                                              _uploadBulkFile(
+                                                  targetSection: sec);
+                                            case 'demo_excel':
+                                              _downloadDemoExcel(section: sec);
+                                            case 'export_excel':
+                                              _exportCurrentExcel(
+                                                  onlySection: sec);
                                             case 'export_csv':
                                               _exportCurrentCsv(
                                                   onlySection: sec);
@@ -534,12 +589,17 @@ class _CatalogManagerPageState extends State<CatalogManagerPage> {
                                             child: Text('Edit Section Name'),
                                           ),
                                           PopupMenuItem(
-                                            value: 'upload_csv',
-                                            child: Text('Upload Section CSV'),
+                                            value: 'upload_file',
+                                            child: Text(
+                                                'Upload Section (Excel/CSV)'),
                                           ),
                                           PopupMenuItem(
-                                            value: 'demo_csv',
-                                            child: Text('Demo Section CSV'),
+                                            value: 'demo_excel',
+                                            child: Text('Demo Section Excel'),
+                                          ),
+                                          PopupMenuItem(
+                                            value: 'export_excel',
+                                            child: Text('Export Section Excel'),
                                           ),
                                           PopupMenuItem(
                                             value: 'export_csv',

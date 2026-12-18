@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:excel/excel.dart';
 import 'package:path_provider/path_provider.dart';
 
 import '../models/rate_item.dart';
@@ -80,6 +81,160 @@ class CsvService {
     return file;
   }
 
+  static Future<File> writeTempBytesFile(
+      String fileName, List<int> bytes) async {
+    final dir = await getTemporaryDirectory();
+    final file = File('${dir.path}/$fileName');
+    await file.writeAsBytes(bytes, flush: true);
+    return file;
+  }
+
+  static List<int> generateDemoXlsxBytes({String? sectionName}) {
+    final excel = Excel.createExcel();
+    final sheet = excel['Sheet1'];
+    final sec = (sectionName != null && sectionName.trim().isNotEmpty)
+        ? sectionName.trim()
+        : null;
+
+    if (sec != null) {
+      sheet.appendRow([
+        TextCellValue('code'),
+        TextCellValue('name'),
+        TextCellValue('price'),
+      ]);
+      sheet.appendRow([
+        TextCellValue('002'),
+        TextCellValue('مائی فرسٹ لرننگ بک'),
+        const IntCellValue(130),
+      ]);
+      sheet.appendRow([
+        TextCellValue('004'),
+        TextCellValue('زبانی نصاب'),
+        const IntCellValue(220),
+      ]);
+      sheet.appendRow([
+        TextCellValue('008'),
+        TextCellValue('پنسل (Pencil)'),
+        const IntCellValue(250),
+      ]);
+    } else {
+      sheet.appendRow([
+        TextCellValue('section'),
+        TextCellValue('code'),
+        TextCellValue('name'),
+        TextCellValue('price'),
+      ]);
+      final sampleRows = [
+        ('نصاب برائے شعبہ روضہ', '002', 'مائی فرسٹ لرننگ بک', 130),
+        ('نصاب برائے شعبہ روضہ', '004', 'زبانی نصاب', 220),
+        ('نصاب برائے شعبہ روضہ', '008', 'پنسل (Pencil)', 250),
+        ('نصاب برائے شعبہ قاعدہ', '025', 'اقرا قاعدہ عربی', 80),
+        ('یونیفارم (لڑکا)', '120', 'یونیفارم لڑکا سائز 20', 1200),
+        ('جوتے (لڑکا)', '', 'جوتے سائز 1', 750),
+      ];
+      for (final r in sampleRows) {
+        sheet.appendRow([
+          TextCellValue(r.$1),
+          TextCellValue(r.$2),
+          TextCellValue(r.$3),
+          IntCellValue(r.$4),
+        ]);
+      }
+    }
+
+    return excel.encode() ?? <int>[];
+  }
+
+  static List<int> exportCatalogXlsxBytes({
+    required List<RateSection> sections,
+    required List<RateItem> items,
+    String? onlySectionId,
+  }) {
+    final excel = Excel.createExcel();
+    final sheet = excel['Sheet1'];
+    final sectionMap = {for (final s in sections) s.id: s};
+    final targetSections = onlySectionId != null
+        ? sections.where((s) => s.id == onlySectionId).toList()
+        : [...sections]..sort((a, b) => a.sortOrder.compareTo(b.sortOrder));
+
+    sheet.appendRow([
+      TextCellValue('section'),
+      TextCellValue('code'),
+      TextCellValue('name'),
+      TextCellValue('price'),
+    ]);
+
+    for (final sec in targetSections) {
+      final secItems = items.where((i) => i.sectionId == sec.id).toList()
+        ..sort((a, b) => a.sortOrder.compareTo(b.sortOrder));
+      for (final item in secItems) {
+        final sName = sectionMap[item.sectionId]?.name ?? sec.name;
+        sheet.appendRow([
+          TextCellValue(sName),
+          TextCellValue(item.code),
+          TextCellValue(item.name),
+          IntCellValue(item.price),
+        ]);
+      }
+    }
+
+    return excel.encode() ?? <int>[];
+  }
+
+  static CsvImportPreview parseAndValidateXlsx({
+    required List<int> bytes,
+    required List<RateSection> existingSections,
+    String? targetSectionName,
+  }) {
+    final Excel excel;
+    try {
+      excel = Excel.decodeBytes(bytes);
+    } catch (_) {
+      return const CsvImportPreview(
+        rows: [],
+        newSectionNames: [],
+        errors: ['Could not read Excel (.xlsx) file.'],
+      );
+    }
+
+    if (excel.tables.isEmpty) {
+      return const CsvImportPreview(
+        rows: [],
+        newSectionNames: [],
+        errors: ['Excel workbook has no sheets.'],
+      );
+    }
+
+    final sheet = excel.tables.values.first;
+    final lines = <List<String>>[];
+    for (final row in sheet.rows) {
+      lines.add(row.map((cell) => _cellToString(cell?.value)).toList());
+    }
+
+    return _validateTableRows(
+      lines: lines,
+      existingSections: existingSections,
+      targetSectionName: targetSectionName,
+    );
+  }
+
+  static String _cellToString(CellValue? value) {
+    if (value == null) return '';
+    return switch (value) {
+      TextCellValue(:final value) => value.text ?? value.toString(),
+      IntCellValue(:final value) => '$value',
+      DoubleCellValue(:final value) =>
+        value == value.roundToDouble() ? '${value.toInt()}' : '$value',
+      BoolCellValue(:final value) => '$value',
+      DateCellValue(:final year, :final month, :final day) =>
+        '$year-${month.toString().padLeft(2, '0')}-${day.toString().padLeft(2, '0')}',
+      DateTimeCellValue(:final year, :final month, :final day) =>
+        '$year-${month.toString().padLeft(2, '0')}-${day.toString().padLeft(2, '0')}',
+      TimeCellValue(:final hour, :final minute) => '$hour:$minute',
+      FormulaCellValue(:final formula) => formula,
+    };
+  }
+
   static CsvImportPreview parseAndValidate({
     required String rawCsv,
     required List<RateSection> existingSections,
@@ -91,11 +246,23 @@ class CsvService {
     }
 
     final lines = _parseCsvLines(content);
+    return _validateTableRows(
+      lines: lines,
+      existingSections: existingSections,
+      targetSectionName: targetSectionName,
+    );
+  }
+
+  static CsvImportPreview _validateTableRows({
+    required List<List<String>> lines,
+    required List<RateSection> existingSections,
+    String? targetSectionName,
+  }) {
     if (lines.isEmpty) {
       return const CsvImportPreview(
         rows: [],
         newSectionNames: [],
-        errors: ['CSV file is empty.'],
+        errors: ['File is empty.'],
       );
     }
 

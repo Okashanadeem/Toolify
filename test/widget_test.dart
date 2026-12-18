@@ -83,5 +83,14 @@ void main() {
     expect(secPreview.hasErrors, isFalse);
     expect(secPreview.rows.length, 3);
     expect(secPreview.rows.every((r) => r.sectionName == 'Custom'), isTrue);
+
+    final xlsxBytes = CsvService.generateDemoXlsxBytes();
+    final xlsxPreview = CsvService.parseAndValidateXlsx(
+      bytes: xlsxBytes,
+      existingSections: const [],
+    );
+    expect(xlsxPreview.hasErrors, isFalse);
+    expect(xlsxPreview.rows.length, 6);
+    expect(xlsxPreview.newSectionNames.length, 4);
   });
 }
