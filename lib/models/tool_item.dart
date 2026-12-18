@@ -20,9 +20,9 @@ const List<ToolItem> appTools = [
   ToolItem(
     id: 'monthly_rate_list',
     title: 'Monthly Rate List',
-    subtitle: 'Create, edit, delete & bulk upload items locally',
+    subtitle: 'Manage sections/items, count monthly sales & export PDF',
     icon: Icons.receipt_long_outlined,
-    isAvailable: false,
+    isAvailable: true,
   ),
   ToolItem(
     id: 'late_attendance_tracker',
