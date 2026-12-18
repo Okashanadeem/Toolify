@@ -261,16 +261,14 @@ class RateListStore extends ChangeNotifier {
 
   Future<MonthlyRecord> createMonthlyRecord({
     required String sheetDate,
-    required int budget,
-    int cashAvailable = 0,
-    int borrowed = 0,
+    required int balance,
+    int cashMoney = 0,
   }) async {
     final record = MonthlyRecord(
       id: _nextId('rec'),
       sheetDate: sheetDate,
-      budget: budget,
-      cashAvailable: cashAvailable,
-      borrowed: borrowed,
+      balance: balance,
+      cashMoney: cashMoney,
       quantities: const {},
       currentIndex: 0,
       isFinalized: false,

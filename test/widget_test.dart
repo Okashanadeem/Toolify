@@ -10,12 +10,13 @@ import 'package:my_tools/features/monthly_rate_list/models/rate_section.dart';
 import 'package:my_tools/main.dart';
 
 void main() {
-  testWidgets('My Tools app renders Home page and tools list',
+  testWidgets('Toolify app renders Home page and tools list',
       (WidgetTester tester) async {
     await tester.pumpWidget(const MyToolsApp());
 
-    expect(find.text('My Tools'), findsOneWidget);
-    expect(find.text('Welcome to My Tools'), findsOneWidget);
+    expect(find.text('Toolify'), findsOneWidget);
+    expect(find.text('Welcome to Toolify'), findsOneWidget);
+    expect(find.text('AVAILABLE TOOLS'), findsOneWidget);
     expect(find.text('Monthly Rate List'), findsOneWidget);
     expect(find.text('Late Attendance Tracker'), findsOneWidget);
   });
@@ -51,17 +52,16 @@ void main() {
 
     final rec = await store.createMonthlyRecord(
       sheetDate: '2026-12-18',
-      budget: 5000,
-      cashAvailable: 500,
-      borrowed: 200,
+      balance: 5000,
+      cashMoney: 500,
     );
     final updated = rec.copyWith(quantities: {item.id: 10});
     await store.updateMonthlyRecord(updated);
 
     expect(updated.totalUnits(store.orderedItems), 10);
-    expect(updated.grandTotal(store.orderedItems), 1300);
-    expect(updated.totalDeductions(store.orderedItems), 2000);
-    expect(updated.remaining(store.orderedItems), 3000);
+    expect(updated.stockAmount(store.orderedItems), 1300);
+    expect(updated.totalAmount(store.orderedItems), 1800);
+    expect(updated.remainingBalance(store.orderedItems), 3200);
 
     await store.finalizeMonthlyRecord(rec.id);
     expect(store.savedRecords.length, 1);
@@ -126,9 +126,8 @@ void main() {
     const record = MonthlyRecord(
       id: 'r1',
       sheetDate: '2026-12-18',
-      budget: 5000,
-      cashAvailable: 200,
-      borrowed: 100,
+      balance: 5000,
+      cashMoney: 200,
       quantities: {'i1': 3, 'i2': 2},
       currentIndex: 0,
       isFinalized: true,

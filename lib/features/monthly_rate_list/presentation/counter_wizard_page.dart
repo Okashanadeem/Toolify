@@ -101,7 +101,7 @@ class _CounterWizardPageState extends State<CounterWizardPage> {
 
         if (record == null || items.isEmpty) {
           return Scaffold(
-            appBar: AppBar(title: const Text('Counter')),
+            appBar: AppBar(title: const Text('One by One')),
             body: const Center(child: Text('No items available.')),
           );
         }
@@ -132,8 +132,7 @@ class _CounterWizardPageState extends State<CounterWizardPage> {
           }
         }
 
-        final totalUnits = record.totalUnits(items);
-        final grandTotal = record.grandTotal(items);
+        final stockAmount = record.stockAmount(items);
 
         return Scaffold(
           appBar: AppBar(
@@ -414,16 +413,16 @@ class _CounterWizardPageState extends State<CounterWizardPage> {
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
                           Text(
-                            'Units: ${_fmt(totalUnits)}',
-                            style: textTheme.bodyMedium?.copyWith(
-                              fontWeight: FontWeight.w700,
-                            ),
-                          ),
-                          Text(
-                            'Total: ${_fmt(grandTotal)}',
+                            'Stock: ${_fmt(stockAmount)}',
                             style: textTheme.bodyMedium?.copyWith(
                               fontWeight: FontWeight.w700,
                               color: colorScheme.primary,
+                            ),
+                          ),
+                          Text(
+                            'Balance: ${_fmt(record.balance)}',
+                            style: textTheme.bodyMedium?.copyWith(
+                              fontWeight: FontWeight.w700,
                             ),
                           ),
                         ],

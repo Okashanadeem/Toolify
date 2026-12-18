@@ -38,7 +38,7 @@ class _RateListHomePageState extends State<RateListHomePage> {
         builder: (ctx) => AlertDialog(
           title: const Text('No Items in Catalog'),
           content: const Text(
-            'Your catalog is currently empty. Add items or upload a CSV first before creating a monthly rate list.',
+            'Your catalog is currently empty. Add items or upload an Excel/CSV file first before creating a monthly rate list.',
           ),
           actions: [
             TextButton(
@@ -62,9 +62,9 @@ class _RateListHomePageState extends State<RateListHomePage> {
     }
 
     var selectedDate = DateTime.now();
-    final budgetCtrl = TextEditingController();
+    final balanceCtrl = TextEditingController();
     final cashCtrl = TextEditingController();
-    final borrowedCtrl = TextEditingController();
+    String? balanceError;
 
     final created = await showDialog<bool>(
       context: context,
@@ -72,12 +72,30 @@ class _RateListHomePageState extends State<RateListHomePage> {
         builder: (ctx, setDialogState) {
           final dateStr = DateFormat('yyyy-MM-dd').format(selectedDate);
           return AlertDialog(
-            title: const Text('New Monthly Rate List'),
+            title: const Text('New Monthly Sheet'),
             content: SingleChildScrollView(
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
+                  TextField(
+                    controller: balanceCtrl,
+                    keyboardType: TextInputType.number,
+                    autofocus: true,
+                    textInputAction: TextInputAction.next,
+                    onChanged: (_) {
+                      if (balanceError != null) {
+                        setDialogState(() => balanceError = null);
+                      }
+                    },
+                    decoration: InputDecoration(
+                      labelText: 'Balance (Required)',
+                      hintText: 'Amount to pay vendor, e.g. 50000',
+                      errorText: balanceError,
+                      border: const OutlineInputBorder(),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
                   OutlinedButton.icon(
                     onPressed: () async {
                       final picked = await showDatePicker(
@@ -92,34 +110,17 @@ class _RateListHomePageState extends State<RateListHomePage> {
                     },
                     icon: const Icon(Icons.calendar_today_outlined, size: 18),
                     label: Text('Sheet Date: $dateStr'),
-                  ),
-                  const SizedBox(height: 12),
-                  TextField(
-                    controller: budgetCtrl,
-                    keyboardType: TextInputType.number,
-                    autofocus: true,
-                    decoration: const InputDecoration(
-                      labelText: "This Month's Budget (Total Balance)",
-                      hintText: 'e.g. 50000',
-                      border: OutlineInputBorder(),
+                    style: OutlinedButton.styleFrom(
+                      padding: const EdgeInsets.symmetric(vertical: 12),
                     ),
                   ),
                   const SizedBox(height: 12),
                   TextField(
                     controller: cashCtrl,
                     keyboardType: TextInputType.number,
+                    textInputAction: TextInputAction.done,
                     decoration: const InputDecoration(
-                      labelText: 'Cash Available (Optional)',
-                      hintText: '0',
-                      border: OutlineInputBorder(),
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  TextField(
-                    controller: borrowedCtrl,
-                    keyboardType: TextInputType.number,
-                    decoration: const InputDecoration(
-                      labelText: 'Borrowed / Qarz (Optional)',
+                      labelText: 'Cash Money (Optional)',
                       hintText: '0',
                       border: OutlineInputBorder(),
                     ),
@@ -133,7 +134,17 @@ class _RateListHomePageState extends State<RateListHomePage> {
                 child: const Text('Cancel'),
               ),
               FilledButton(
-                onPressed: () => Navigator.pop(ctx, true),
+                onPressed: () {
+                  final rawBalance = balanceCtrl.text.trim();
+                  final parsed = int.tryParse(rawBalance);
+                  if (rawBalance.isEmpty || parsed == null || parsed < 0) {
+                    setDialogState(
+                      () => balanceError = 'Please enter a valid balance',
+                    );
+                    return;
+                  }
+                  Navigator.pop(ctx, true);
+                },
                 child: const Text('Create'),
               ),
             ],
@@ -143,16 +154,14 @@ class _RateListHomePageState extends State<RateListHomePage> {
     );
 
     if (created == true) {
-      final budget = int.tryParse(budgetCtrl.text.trim()) ?? 0;
+      final balance = int.tryParse(balanceCtrl.text.trim()) ?? 0;
       final cash = int.tryParse(cashCtrl.text.trim()) ?? 0;
-      final borrowed = int.tryParse(borrowedCtrl.text.trim()) ?? 0;
       final dateStr = DateFormat('yyyy-MM-dd').format(selectedDate);
 
       final record = await _store.createMonthlyRecord(
         sheetDate: dateStr,
-        budget: budget < 0 ? 0 : budget,
-        cashAvailable: cash < 0 ? 0 : cash,
-        borrowed: borrowed < 0 ? 0 : borrowed,
+        balance: balance < 0 ? 0 : balance,
+        cashMoney: cash < 0 ? 0 : cash,
       );
 
       if (mounted) {
@@ -165,9 +174,8 @@ class _RateListHomePageState extends State<RateListHomePage> {
       }
     }
 
-    budgetCtrl.dispose();
+    balanceCtrl.dispose();
     cashCtrl.dispose();
-    borrowedCtrl.dispose();
   }
 
   @override
@@ -191,7 +199,7 @@ class _RateListHomePageState extends State<RateListHomePage> {
         return ListView(
           padding: const EdgeInsets.all(16),
           children: [
-            // 1. Items Catalog Summary Card
+            // 1. Items Catalog Card (mobile-first, clean layout)
             Material(
               color: colorScheme.primaryContainer.withAlpha(115),
               borderRadius: BorderRadius.circular(18),
@@ -206,60 +214,77 @@ class _RateListHomePageState extends State<RateListHomePage> {
                 },
                 borderRadius: BorderRadius.circular(18),
                 child: Container(
-                  padding: const EdgeInsets.all(18),
+                  padding: const EdgeInsets.all(16),
                   decoration: BoxDecoration(
                     borderRadius: BorderRadius.circular(18),
                     border: Border.all(
                       color: colorScheme.primary.withAlpha(64),
                     ),
                   ),
-                  child: Row(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      Container(
-                        width: 52,
-                        height: 52,
-                        decoration: BoxDecoration(
-                          color: colorScheme.primary,
-                          borderRadius: BorderRadius.circular(14),
-                        ),
-                        child: Icon(
-                          Icons.inventory_2_outlined,
-                          color: colorScheme.onPrimary,
-                          size: 26,
-                        ),
+                      Row(
+                        children: [
+                          Container(
+                            width: 46,
+                            height: 46,
+                            decoration: BoxDecoration(
+                              color: colorScheme.primary,
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                            child: Icon(
+                              Icons.inventory_2_outlined,
+                              color: colorScheme.onPrimary,
+                              size: 24,
+                            ),
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  'Items Catalog',
+                                  style: textTheme.titleMedium?.copyWith(
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                                const SizedBox(height: 2),
+                                Text(
+                                  'Add, edit or upload Excel/CSV',
+                                  style: textTheme.bodySmall?.copyWith(
+                                    color: colorScheme.onSurfaceVariant,
+                                  ),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ],
+                            ),
+                          ),
+                          Icon(
+                            Icons.chevron_right,
+                            color: colorScheme.onSurfaceVariant,
+                          ),
+                        ],
                       ),
-                      const SizedBox(width: 16),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              'Items Catalog',
-                              style: textTheme.labelLarge?.copyWith(
-                                color: colorScheme.onSurfaceVariant,
-                                fontWeight: FontWeight.w600,
-                              ),
+                      const SizedBox(height: 12),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: _CatalogStatPill(
+                              label: 'Items',
+                              value: _fmt(totalItems),
                             ),
-                            const SizedBox(height: 2),
-                            Text(
-                              '$totalItems ${totalItems == 1 ? 'Item' : 'Items'}  •  $totalSections ${totalSections == 1 ? 'Section' : 'Sections'}',
-                              style: textTheme.titleLarge?.copyWith(
-                                fontWeight: FontWeight.w700,
-                              ),
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: _CatalogStatPill(
+                              label: 'Sections',
+                              value: _fmt(totalSections),
                             ),
-                            const SizedBox(height: 2),
-                            Text(
-                              'Tap to add, edit, delete or bulk upload CSV',
-                              style: textTheme.bodySmall?.copyWith(
-                                color: colorScheme.onSurfaceVariant,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      Icon(
-                        Icons.chevron_right,
-                        color: colorScheme.onSurfaceVariant,
+                          ),
+                        ],
                       ),
                     ],
                   ),
@@ -267,14 +292,14 @@ class _RateListHomePageState extends State<RateListHomePage> {
               ),
             ),
 
-            const SizedBox(height: 24),
+            const SizedBox(height: 22),
 
-            // 2. Rate List Counter Section
+            // 2. Monthly Sheets Section
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
                 Text(
-                  'RATE LIST COUNTER',
+                  'MONTHLY SHEETS',
                   style: textTheme.labelSmall?.copyWith(
                     color: colorScheme.onSurfaceVariant,
                     fontWeight: FontWeight.w700,
@@ -295,9 +320,9 @@ class _RateListHomePageState extends State<RateListHomePage> {
             if (activeDraft != null)
               _CurrentMonthCard(
                 record: activeDraft,
-                units: activeDraft.totalUnits(catalogItems),
-                grandTotal: activeDraft.grandTotal(catalogItems),
-                remaining: activeDraft.remaining(catalogItems),
+                stock: activeDraft.stockAmount(catalogItems),
+                balance: activeDraft.balance,
+                remaining: activeDraft.remainingBalance(catalogItems),
                 fmt: _fmt,
                 dateLabel: _formatDateLabel(activeDraft.sheetDate),
                 onOpen: () {
@@ -324,14 +349,14 @@ class _RateListHomePageState extends State<RateListHomePage> {
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     Text(
-                      'No active month sheet',
+                      'No active monthly sheet',
                       style: textTheme.titleMedium?.copyWith(
                         fontWeight: FontWeight.w600,
                       ),
                     ),
                     const SizedBox(height: 4),
                     Text(
-                      'Create a new monthly rate list, set your budget, and count items one by one or in list view.',
+                      'Create a new monthly sheet, enter your vendor balance, and calculate available stock.',
                       style: textTheme.bodySmall?.copyWith(
                         color: colorScheme.onSurfaceVariant,
                       ),
@@ -340,15 +365,15 @@ class _RateListHomePageState extends State<RateListHomePage> {
                     FilledButton.icon(
                       onPressed: _showCreateMonthDialog,
                       icon: const Icon(Icons.playlist_add),
-                      label: const Text('Create Monthly Rate List'),
+                      label: const Text('Create Monthly Sheet'),
                     ),
                   ],
                 ),
               ),
 
-            const SizedBox(height: 24),
+            const SizedBox(height: 22),
 
-            // Saved Lists per Month
+            // Saved Monthly Lists
             Text(
               'SAVED MONTHLY LISTS (${savedRecords.length})',
               style: textTheme.labelSmall?.copyWith(
@@ -370,7 +395,7 @@ class _RateListHomePageState extends State<RateListHomePage> {
                   ),
                 ),
                 child: Text(
-                  'Saved monthly lists will appear here once you complete and save a month.',
+                  'Saved monthly lists will appear here once you save your work.',
                   textAlign: TextAlign.center,
                   style: textTheme.bodyMedium?.copyWith(
                     color: colorScheme.onSurfaceVariant,
@@ -402,11 +427,51 @@ class _RateListHomePageState extends State<RateListHomePage> {
   }
 }
 
+class _CatalogStatPill extends StatelessWidget {
+  const _CatalogStatPill({
+    required this.label,
+    required this.value,
+  });
+
+  final String label;
+  final String value;
+
+  @override
+  Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
+    final textTheme = Theme.of(context).textTheme;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+      decoration: BoxDecoration(
+        color: colorScheme.surface.withAlpha(200),
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [
+          Text(
+            label,
+            style: textTheme.labelMedium?.copyWith(
+              color: colorScheme.onSurfaceVariant,
+            ),
+          ),
+          Text(
+            value,
+            style: textTheme.titleSmall?.copyWith(
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 class _CurrentMonthCard extends StatelessWidget {
   const _CurrentMonthCard({
     required this.record,
-    required this.units,
-    required this.grandTotal,
+    required this.stock,
+    required this.balance,
     required this.remaining,
     required this.fmt,
     required this.dateLabel,
@@ -414,8 +479,8 @@ class _CurrentMonthCard extends StatelessWidget {
   });
 
   final MonthlyRecord record;
-  final int units;
-  final int grandTotal;
+  final int stock;
+  final int balance;
   final int remaining;
   final String Function(int) fmt;
   final String dateLabel;
@@ -425,7 +490,18 @@ class _CurrentMonthCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
     final textTheme = Theme.of(context).textTheme;
-    final isNegative = remaining < 0;
+    final hasWork = record.currentIndex > 0 || record.quantities.isNotEmpty;
+
+    final statusLabel = remaining > 0
+        ? 'To Pay: ${fmt(remaining)}'
+        : remaining < 0
+            ? 'Profit: ${fmt(remaining.abs())}'
+            : 'Settled (0)';
+    final statusColor = remaining > 0
+        ? colorScheme.error
+        : remaining < 0
+            ? Colors.green.shade700
+            : colorScheme.primary;
 
     return Material(
       color: colorScheme.surfaceContainerLow,
@@ -454,7 +530,7 @@ class _CurrentMonthCard extends StatelessWidget {
                       borderRadius: BorderRadius.circular(8),
                     ),
                     child: Text(
-                      'CURRENT MONTH SHEET',
+                      'CURRENT MONTH',
                       style: textTheme.labelSmall?.copyWith(
                         color: colorScheme.onPrimaryContainer,
                         fontWeight: FontWeight.w700,
@@ -471,41 +547,46 @@ class _CurrentMonthCard extends StatelessWidget {
                   ),
                 ],
               ),
-              const SizedBox(height: 12),
+              const SizedBox(height: 14),
               Row(
                 children: [
                   Expanded(
                     child: _MetricBlock(
-                      label: 'Units Sold',
-                      value: fmt(units),
+                      label: 'Stock',
+                      value: fmt(stock),
                     ),
                   ),
+                  const SizedBox(width: 10),
                   Expanded(
                     child: _MetricBlock(
-                      label: 'Grand Total',
-                      value: fmt(grandTotal),
-                    ),
-                  ),
-                  Expanded(
-                    child: _MetricBlock(
-                      label: 'Remaining',
-                      value:
-                          '${remaining > 0 ? '▲ ' : remaining < 0 ? '▼ ' : '= '}${fmt(remaining.abs())}',
-                      valueColor:
-                          isNegative ? colorScheme.error : colorScheme.primary,
+                      label: 'Balance',
+                      value: fmt(balance),
                     ),
                   ),
                 ],
+              ),
+              const SizedBox(height: 10),
+              Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                decoration: BoxDecoration(
+                  color: statusColor.withAlpha(24),
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: Text(
+                  statusLabel,
+                  textAlign: TextAlign.center,
+                  style: textTheme.labelLarge?.copyWith(
+                    fontWeight: FontWeight.w700,
+                    color: statusColor,
+                  ),
+                ),
               ),
               const SizedBox(height: 12),
               FilledButton.icon(
                 onPressed: onOpen,
                 icon: const Icon(Icons.play_arrow_rounded),
-                label: Text(
-                  record.currentIndex > 0 || record.quantities.isNotEmpty
-                      ? 'Continue Current Sheet'
-                      : 'Open Current Sheet',
-                ),
+                label: Text(hasWork ? 'Continue' : 'Start'),
               ),
             ],
           ),
@@ -533,9 +614,19 @@ class _SavedMonthTile extends StatelessWidget {
     final colorScheme = Theme.of(context).colorScheme;
     final textTheme = Theme.of(context).textTheme;
     final items = record.snapshotItems ?? const [];
-    final units = record.totalUnits(items);
-    final total = record.grandTotal(items);
-    final rem = record.remaining(items);
+    final stock = record.stockAmount(items);
+    final rem = record.remainingBalance(items);
+
+    final statusLabel = rem > 0
+        ? 'To Pay ${fmt(rem)}'
+        : rem < 0
+            ? 'Profit ${fmt(rem.abs())}'
+            : 'Settled';
+    final statusColor = rem > 0
+        ? colorScheme.error
+        : rem < 0
+            ? Colors.green.shade700
+            : colorScheme.primary;
 
     return Material(
       color: colorScheme.surfaceContainerLow,
@@ -578,22 +669,25 @@ class _SavedMonthTile extends StatelessWidget {
                     ),
                     const SizedBox(height: 2),
                     Text(
-                      'Units: ${fmt(units)}  •  Total: ${fmt(total)}',
+                      'Stock: ${fmt(stock)}  •  Balance: ${fmt(record.balance)}',
                       style: textTheme.bodySmall?.copyWith(
                         color: colorScheme.onSurfaceVariant,
                       ),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                     ),
                   ],
                 ),
               ),
+              const SizedBox(width: 8),
               Column(
                 crossAxisAlignment: CrossAxisAlignment.end,
                 children: [
                   Text(
-                    '${rem > 0 ? '▲ ' : rem < 0 ? '▼ ' : '= '}${fmt(rem.abs())}',
-                    style: textTheme.labelLarge?.copyWith(
+                    statusLabel,
+                    style: textTheme.labelMedium?.copyWith(
                       fontWeight: FontWeight.w700,
-                      color: rem < 0 ? colorScheme.error : colorScheme.primary,
+                      color: statusColor,
                     ),
                   ),
                   Text(
@@ -621,35 +715,41 @@ class _MetricBlock extends StatelessWidget {
   const _MetricBlock({
     required this.label,
     required this.value,
-    this.valueColor,
   });
 
   final String label;
   final String value;
-  final Color? valueColor;
 
   @override
   Widget build(BuildContext context) {
     final textTheme = Theme.of(context).textTheme;
     final colorScheme = Theme.of(context).colorScheme;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          label,
-          style: textTheme.labelSmall?.copyWith(
-            color: colorScheme.onSurfaceVariant,
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      decoration: BoxDecoration(
+        color: colorScheme.surfaceContainerHighest.withAlpha(110),
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            label,
+            style: textTheme.labelSmall?.copyWith(
+              color: colorScheme.onSurfaceVariant,
+            ),
           ),
-        ),
-        const SizedBox(height: 2),
-        Text(
-          value,
-          style: textTheme.titleMedium?.copyWith(
-            fontWeight: FontWeight.w700,
-            color: valueColor,
+          const SizedBox(height: 2),
+          Text(
+            value,
+            style: textTheme.titleMedium?.copyWith(
+              fontWeight: FontWeight.w700,
+            ),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
           ),
-        ),
-      ],
+        ],
+      ),
     );
   }
 }

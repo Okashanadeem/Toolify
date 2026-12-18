@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
-import 'package:printing/printing.dart';
 import 'package:share_plus/share_plus.dart';
 
 import '../data/pdf_service.dart';
@@ -22,7 +21,7 @@ class _MonthSummaryPageState extends State<MonthSummaryPage> {
 
   String _fmt(int n) => NumberFormat('#,##0', 'en_US').format(n);
 
-  Future<void> _downloadPdf() async {
+  Future<void> _downloadOrSharePdf() async {
     final record = _store.recordById(widget.recordId);
     if (record == null) return;
 
@@ -54,34 +53,6 @@ class _MonthSummaryPageState extends State<MonthSummaryPage> {
     }
   }
 
-  Future<void> _previewPdf() async {
-    final record = _store.recordById(widget.recordId);
-    if (record == null) return;
-    final sections = record.snapshotSections ?? _store.sections;
-    final items = record.snapshotItems ?? _store.orderedItems;
-
-    setState(() => _generatingPdf = true);
-    try {
-      final bytes = await PdfService.buildRateListPdfBytes(
-        record: record,
-        sections: sections,
-        items: items,
-      );
-      await Printing.layoutPdf(onLayout: (_) async => bytes);
-    } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Could not preview PDF: $e'),
-            behavior: SnackBarBehavior.floating,
-          ),
-        );
-      }
-    } finally {
-      if (mounted) setState(() => _generatingPdf = false);
-    }
-  }
-
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
@@ -102,16 +73,25 @@ class _MonthSummaryPageState extends State<MonthSummaryPage> {
           ..sort((a, b) => a.sortOrder.compareTo(b.sortOrder));
         final items = record.snapshotItems ?? _store.orderedItems;
 
-        final totalUnits = record.totalUnits(items);
-        final grandTotal = record.grandTotal(items);
-        final totalDeductions = record.totalDeductions(items);
-        final rem = record.remaining(items);
+        final stock = record.stockAmount(items);
+        final total = record.totalAmount(items);
+        final rem = record.remainingBalance(items);
 
         final verdictText = rem > 0
-            ? '▲ Above (${_fmt(rem)} saved)'
+            ? 'To Pay: ${_fmt(rem)}'
             : rem < 0
-                ? '▼ Below (${_fmt(rem.abs())} short)'
-                : '= Equal (0 remaining)';
+                ? 'Profit: ${_fmt(rem.abs())}'
+                : 'Settled (0)';
+        final verdictBg = rem > 0
+            ? colorScheme.errorContainer
+            : rem < 0
+                ? Colors.green.shade100
+                : colorScheme.primaryContainer;
+        final verdictFg = rem > 0
+            ? colorScheme.onErrorContainer
+            : rem < 0
+                ? Colors.green.shade900
+                : colorScheme.onPrimaryContainer;
 
         return Scaffold(
           appBar: AppBar(
@@ -168,9 +148,9 @@ class _MonthSummaryPageState extends State<MonthSummaryPage> {
           body: ListView(
             padding: const EdgeInsets.all(16),
             children: [
-              // Download & Preview PDF Buttons
+              // Single Download / Share PDF Button
               FilledButton.icon(
-                onPressed: _generatingPdf ? null : _downloadPdf,
+                onPressed: _generatingPdf ? null : _downloadOrSharePdf,
                 icon: _generatingPdf
                     ? const SizedBox(
                         width: 18,
@@ -185,18 +165,9 @@ class _MonthSummaryPageState extends State<MonthSummaryPage> {
                   padding: const EdgeInsets.symmetric(vertical: 16),
                 ),
               ),
-              const SizedBox(height: 8),
-              OutlinedButton.icon(
-                onPressed: _generatingPdf ? null : _previewPdf,
-                icon: const Icon(Icons.print_outlined),
-                label: const Text('Preview / Print PDF'),
-                style: OutlinedButton.styleFrom(
-                  padding: const EdgeInsets.symmetric(vertical: 14),
-                ),
-              ),
               const SizedBox(height: 18),
 
-              // Section-wise totals
+              // Section-wise Summary
               Card(
                 elevation: 0,
                 shape: RoundedRectangleBorder(
@@ -253,7 +224,7 @@ class _MonthSummaryPageState extends State<MonthSummaryPage> {
                                 fontWeight: FontWeight.w600,
                               ),
                             ),
-                            subtitle: Text('Units: ${_fmt(sq)}'),
+                            subtitle: Text('Available: ${_fmt(sq)}'),
                             trailing: Text(
                               _fmt(sa),
                               style: textTheme.titleSmall?.copyWith(
@@ -267,16 +238,17 @@ class _MonthSummaryPageState extends State<MonthSummaryPage> {
                     Padding(
                       padding: const EdgeInsets.all(14),
                       child: Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
-                          Text(
-                            'All Sections Total (${_fmt(totalUnits)} units)',
-                            style: textTheme.titleSmall?.copyWith(
-                              fontWeight: FontWeight.w700,
+                          Expanded(
+                            child: Text(
+                              'Total Stock',
+                              style: textTheme.titleSmall?.copyWith(
+                                fontWeight: FontWeight.w700,
+                              ),
                             ),
                           ),
                           Text(
-                            _fmt(grandTotal),
+                            _fmt(stock),
                             style: textTheme.titleMedium?.copyWith(
                               fontWeight: FontWeight.w700,
                               color: colorScheme.primary,
@@ -290,7 +262,7 @@ class _MonthSummaryPageState extends State<MonthSummaryPage> {
               ),
               const SizedBox(height: 16),
 
-              // Account Summary
+              // Account Summary (Exact English keywords, no Urdu on UI)
               Card(
                 elevation: 0,
                 shape: RoundedRectangleBorder(
@@ -309,36 +281,28 @@ class _MonthSummaryPageState extends State<MonthSummaryPage> {
                         ),
                       ),
                       child: Text(
-                        'Account Summary (حساب کا خلاصہ)',
+                        'Summary',
                         style: textTheme.titleSmall?.copyWith(
                           color: colorScheme.onInverseSurface,
                           fontWeight: FontWeight.w700,
                         ),
                       ),
                     ),
-                    _SummaryRow('Total Balance (Budget)', _fmt(record.budget)),
-                    _SummaryRow(
-                        'Less: All Sections Total', _fmt(grandTotal)),
-                    _SummaryRow('Less: Borrowed (Qarz)', _fmt(record.borrowed)),
-                    _SummaryRow(
-                        'Less: Cash Available', _fmt(record.cashAvailable)),
+                    _SummaryRow('Stock', _fmt(stock)),
+                    _SummaryRow('Cash Money', _fmt(record.cashMoney)),
+                    const Divider(height: 1),
+                    _SummaryRow('Total', _fmt(total), bold: true),
+                    _SummaryRow('Balance', _fmt(record.balance), bold: true),
                     const Divider(height: 1),
                     _SummaryRow(
-                      'Total Deductions',
-                      _fmt(totalDeductions),
-                      bold: true,
-                    ),
-                    _SummaryRow(
-                      'Remaining (Budget − Deductions)',
+                      'Remaining (Balance − Total)',
                       _fmt(rem.abs()),
                       bold: true,
                     ),
                     Container(
                       padding: const EdgeInsets.all(14),
                       decoration: BoxDecoration(
-                        color: rem < 0
-                            ? colorScheme.errorContainer
-                            : colorScheme.primaryContainer,
+                        color: verdictBg,
                         borderRadius: const BorderRadius.vertical(
                           bottom: Radius.circular(16),
                         ),
@@ -348,9 +312,7 @@ class _MonthSummaryPageState extends State<MonthSummaryPage> {
                         textAlign: TextAlign.center,
                         style: textTheme.titleMedium?.copyWith(
                           fontWeight: FontWeight.w700,
-                          color: rem < 0
-                              ? colorScheme.onErrorContainer
-                              : colorScheme.onPrimaryContainer,
+                          color: verdictFg,
                         ),
                       ),
                     ),
@@ -378,7 +340,6 @@ class _SummaryRow extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
       child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
           Expanded(
             child: Text(
@@ -388,6 +349,7 @@ class _SummaryRow extends StatelessWidget {
                   : textTheme.bodyMedium,
             ),
           ),
+          const SizedBox(width: 8),
           Text(
             value,
             style: textTheme.titleSmall?.copyWith(

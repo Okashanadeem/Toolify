@@ -20,7 +20,7 @@ class HomePage extends StatelessWidget {
       padding: const EdgeInsets.all(20),
       children: [
         Text(
-          'Welcome to My Tools',
+          'Welcome to Toolify',
           style: textTheme.headlineSmall?.copyWith(
             fontWeight: FontWeight.w700,
             letterSpacing: -0.4,
@@ -35,7 +35,7 @@ class HomePage extends StatelessWidget {
         ),
         const SizedBox(height: 24),
         Text(
-          'AVAILABLE & UPCOMING TOOLS',
+          'AVAILABLE TOOLS',
           style: textTheme.labelSmall?.copyWith(
             color: colorScheme.onSurfaceVariant,
             fontWeight: FontWeight.w600,

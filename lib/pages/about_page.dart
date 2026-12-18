@@ -8,6 +8,7 @@ class AboutPage extends StatelessWidget {
   static const String developerName = 'Okasha Nadeem';
   static const String developerUrl = 'https://okashadev.vercel.app';
   static const String developerPhone = '03013343169';
+  static const String developerWhatsAppUrl = 'https://wa.me/923013343169';
 
   Future<void> _launchWebsite(BuildContext context) async {
     final uri = Uri.parse(developerUrl);
@@ -23,6 +24,15 @@ class AboutPage extends StatelessWidget {
     if (!await launchUrl(uri)) {
       if (context.mounted) {
         _showMessage(context, 'Could not open dialer for $developerPhone');
+      }
+    }
+  }
+
+  Future<void> _launchWhatsApp(BuildContext context) async {
+    final uri = Uri.parse(developerWhatsAppUrl);
+    if (!await launchUrl(uri, mode: LaunchMode.externalApplication)) {
+      if (context.mounted) {
+        _showMessage(context, 'Could not open WhatsApp for $developerPhone');
       }
     }
   }
@@ -81,7 +91,7 @@ class AboutPage extends StatelessWidget {
               ),
               const SizedBox(height: 16),
               Text(
-                'My Tools',
+                'Toolify',
                 style: textTheme.headlineSmall?.copyWith(
                   fontWeight: FontWeight.w700,
                 ),
@@ -136,6 +146,14 @@ class AboutPage extends StatelessWidget {
           subtitle: developerPhone,
           onTap: () => _launchPhone(context),
           onCopy: () => _copyText(context, developerPhone, 'Phone number'),
+        ),
+        const SizedBox(height: 10),
+        _ContactTile(
+          icon: Icons.chat_outlined,
+          title: 'WhatsApp',
+          subtitle: 'Chat on WhatsApp ($developerPhone)',
+          onTap: () => _launchWhatsApp(context),
+          onCopy: () => _copyText(context, developerWhatsAppUrl, 'WhatsApp link'),
         ),
       ],
     );

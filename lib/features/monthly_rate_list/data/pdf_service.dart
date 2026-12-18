@@ -152,7 +152,7 @@ class PdfService {
           pageFormat: PdfPageFormat.a4,
           margin: const pw.EdgeInsets.all(20),
           build: (ctx) => _buildTwoColumnPage(
-            title: 'فہرست کتب  —  تاریخ: $dateDisplay',
+            title: 'فہرست اشیاء  —  تاریخ: $dateDisplay',
             rightEntries: rightCol,
             leftEntries: leftCol,
             fontArabicBold: fontArabicBold,
@@ -162,7 +162,7 @@ class PdfService {
       );
     }
 
-    // Summary Page (خلاصہ حساب)
+    // Summary Page (خلاصہ)
     pdf.addPage(
       pw.Page(
         pageFormat: PdfPageFormat.a4,
@@ -171,7 +171,7 @@ class PdfService {
           dateDisplay: dateDisplay,
           summaries: sectionSummaries,
           grandQty: grandQty,
-          grandAmount: grandAmount,
+          stockAmount: grandAmount,
           record: record,
           fontArabicBold: fontArabicBold,
           fontLatinBold: fontLatinBold,
@@ -283,7 +283,7 @@ class PdfService {
               _cell('تعداد',
                   bold: true, fontBold: fontArabicBold, fontSize: 8.5),
               _cell('قیمت', bold: true, fontBold: fontArabicBold, fontSize: 8.5),
-              _cell('فہرست کتب',
+              _cell('نام اشیاء',
                   bold: true, fontBold: fontArabicBold, fontSize: 8.5),
               _cell('کمپیوٹر کوڈ',
                   bold: true, fontBold: fontArabicBold, fontSize: 7.5),
@@ -410,7 +410,7 @@ class PdfService {
                         fontBold: fontLatinBold,
                         fontSize: 9.5,
                         isRtl: false),
-                    _cell('کل رقم',
+                    _cell('ٹوٹل',
                         bold: true, fontBold: fontArabicBold, fontSize: 9.5),
                   ],
                 ),
@@ -433,23 +433,23 @@ class PdfService {
     required String dateDisplay,
     required List<_SectionSummaryRow> summaries,
     required int grandQty,
-    required int grandAmount,
+    required int stockAmount,
     required MonthlyRecord record,
     required pw.Font fontArabicBold,
     required pw.Font fontLatinBold,
   }) {
-    final totalDeductions = grandAmount + record.borrowed + record.cashAvailable;
-    final remaining = record.budget - totalDeductions;
+    final totalAmount = stockAmount + record.cashMoney;
+    final remaining = record.balance - totalAmount;
     final verdict = remaining > 0
-        ? 'اضافہ ▲  (رقم بچ گئی)'
+        ? 'ادا کرنا ہے: ${remaining}'
         : remaining < 0
-            ? 'کمی ▼  (رقم کم پڑ گئی)'
+            ? 'منافع ▲: ${remaining.abs()}'
             : 'برابر  (کچھ باقی نہیں)';
 
     return pw.Column(
       crossAxisAlignment: pw.CrossAxisAlignment.stretch,
       children: [
-        _headerBox('خلاصہ حساب  —  تاریخ: $dateDisplay', fontArabicBold),
+        _headerBox('خلاصہ  —  تاریخ: $dateDisplay', fontArabicBold),
         pw.SizedBox(height: 10),
 
         // Section-wise summary box
@@ -467,7 +467,7 @@ class PdfService {
                 child: pw.Directionality(
                   textDirection: pw.TextDirection.rtl,
                   child: pw.Text(
-                    'سیکشن وار کل رقم',
+                    'سیکشن وار اسٹاک',
                     style: pw.TextStyle(
                       font: fontArabicBold,
                       fontSize: 12,
@@ -488,12 +488,12 @@ class PdfService {
                   pw.TableRow(
                     decoration: const pw.BoxDecoration(color: PdfColors.black),
                     children: [
-                      _cell('کل رقم',
+                      _cell('ٹوٹل',
                           bold: true,
                           fontBold: fontArabicBold,
                           color: PdfColors.white,
                           fontSize: 10),
-                      _cell('کل تعداد',
+                      _cell('تعداد',
                           bold: true,
                           fontBold: fontArabicBold,
                           color: PdfColors.white,
@@ -536,7 +536,7 @@ class PdfService {
                     ),
                 ],
               ),
-              // Merged footer row: تمام سیکشنز کی کل رقم
+              // Merged footer row: ٹوٹل اسٹاک
               pw.Container(
                 decoration: const pw.BoxDecoration(
                   color: PdfColor.fromInt(0xFFE4E4E4),
@@ -557,7 +557,7 @@ class PdfService {
                   children: [
                     pw.TableRow(
                       children: [
-                        _cell('$grandAmount',
+                        _cell('$stockAmount',
                             bold: true,
                             fontBold: fontLatinBold,
                             fontSize: 11,
@@ -567,7 +567,7 @@ class PdfService {
                             fontBold: fontLatinBold,
                             fontSize: 11,
                             isRtl: false),
-                        _cell('تمام سیکشنز کی کل رقم',
+                        _cell('اسٹاک',
                             bold: true,
                             fontBold: fontArabicBold,
                             fontSize: 10.5),
@@ -581,7 +581,7 @@ class PdfService {
         ),
         pw.SizedBox(height: 12),
 
-        // Account Summary Box (حساب کا خلاصہ)
+        // Summary Box (خلاصہ)
         pw.Container(
           decoration: pw.BoxDecoration(
             border: pw.Border.all(color: PdfColors.black, width: 1.5),
@@ -596,7 +596,7 @@ class PdfService {
                 child: pw.Directionality(
                   textDirection: pw.TextDirection.rtl,
                   child: pw.Text(
-                    'حساب کا خلاصہ',
+                    'خلاصہ',
                     style: pw.TextStyle(
                       font: fontArabicBold,
                       fontSize: 12,
@@ -613,38 +613,33 @@ class PdfService {
                 },
                 children: [
                   _accountRow(
-                    'کل بیلنس (ادارے کی طرف سے دی گئی رقم)',
-                    '${record.budget}',
+                    'اسٹاک',
+                    '$stockAmount',
                     fontArabicBold,
                     fontLatinBold,
                   ),
                   _accountRow(
-                    'منہا: تمام سیکشنز کی کل رقم',
-                    '$grandAmount',
+                    'رقم کیش',
+                    '${record.cashMoney}',
                     fontArabicBold,
                     fontLatinBold,
                   ),
                   _accountRow(
-                    'منہا: قرض',
-                    '${record.borrowed}',
-                    fontArabicBold,
-                    fontLatinBold,
-                  ),
-                  _accountRow(
-                    'منہا: دستیاب نقد',
-                    '${record.cashAvailable}',
-                    fontArabicBold,
-                    fontLatinBold,
-                  ),
-                  _accountRow(
-                    'کل منہا رقم',
-                    '$totalDeductions',
+                    'ٹوٹل',
+                    '$totalAmount',
                     fontArabicBold,
                     fontLatinBold,
                     highlight: true,
                   ),
                   _accountRow(
-                    'باقی رقم  (کل بیلنس − کل منہا رقم)',
+                    'بیلنس',
+                    '${record.balance}',
+                    fontArabicBold,
+                    fontLatinBold,
+                    highlight: true,
+                  ),
+                  _accountRow(
+                    'باقی رقم  (بیلنس − ٹوٹل)',
                     '${remaining.abs()}',
                     fontArabicBold,
                     fontLatinBold,

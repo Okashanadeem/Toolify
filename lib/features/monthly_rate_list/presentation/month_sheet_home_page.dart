@@ -3,7 +3,6 @@ import 'package:intl/intl.dart';
 
 import '../data/rate_list_storage.dart';
 import '../models/monthly_record.dart';
-import 'counter_wizard_page.dart';
 import 'month_summary_page.dart';
 import 'rate_list_view_page.dart';
 
@@ -18,31 +17,26 @@ class MonthSheetHomePage extends StatefulWidget {
 
 class _MonthSheetHomePageState extends State<MonthSheetHomePage> {
   final RateListStore _store = RateListStore.instance;
-  late TextEditingController _budgetCtrl;
+  late TextEditingController _balanceCtrl;
   late TextEditingController _cashCtrl;
-  late TextEditingController _borrowedCtrl;
   bool _controllersInit = false;
 
   @override
   void dispose() {
     if (_controllersInit) {
-      _budgetCtrl.dispose();
+      _balanceCtrl.dispose();
       _cashCtrl.dispose();
-      _borrowedCtrl.dispose();
     }
     super.dispose();
   }
 
   void _initControllers(MonthlyRecord record) {
     if (_controllersInit) return;
-    _budgetCtrl = TextEditingController(
-      text: record.budget > 0 ? '${record.budget}' : '',
+    _balanceCtrl = TextEditingController(
+      text: record.balance > 0 ? '${record.balance}' : '',
     );
     _cashCtrl = TextEditingController(
-      text: record.cashAvailable > 0 ? '${record.cashAvailable}' : '',
-    );
-    _borrowedCtrl = TextEditingController(
-      text: record.borrowed > 0 ? '${record.borrowed}' : '',
+      text: record.cashMoney > 0 ? '${record.cashMoney}' : '',
     );
     _controllersInit = true;
   }
@@ -50,14 +44,12 @@ class _MonthSheetHomePageState extends State<MonthSheetHomePage> {
   String _fmt(int n) => NumberFormat('#,##0', 'en_US').format(n);
 
   Future<void> _saveMoneyFields(MonthlyRecord record) async {
-    final budget = int.tryParse(_budgetCtrl.text.trim()) ?? 0;
+    final balance = int.tryParse(_balanceCtrl.text.trim()) ?? 0;
     final cash = int.tryParse(_cashCtrl.text.trim()) ?? 0;
-    final borrowed = int.tryParse(_borrowedCtrl.text.trim()) ?? 0;
     await _store.updateMonthlyRecord(
       record.copyWith(
-        budget: budget < 0 ? 0 : budget,
-        cashAvailable: cash < 0 ? 0 : cash,
-        borrowed: borrowed < 0 ? 0 : borrowed,
+        balance: balance < 0 ? 0 : balance,
+        cashMoney: cash < 0 ? 0 : cash,
       ),
     );
   }
@@ -78,13 +70,13 @@ class _MonthSheetHomePageState extends State<MonthSheetHomePage> {
     }
   }
 
-  Future<void> _finalizeMonth(MonthlyRecord record) async {
+  Future<void> _saveWork(MonthlyRecord record) async {
     await _saveMoneyFields(record);
     final finalized = await _store.finalizeMonthlyRecord(record.id);
     if (finalized != null && mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text('Monthly list saved to history.'),
+          content: Text('Work saved.'),
           behavior: SnackBarBehavior.floating,
         ),
       );
@@ -115,11 +107,27 @@ class _MonthSheetHomePageState extends State<MonthSheetHomePage> {
         _initControllers(record);
 
         final items = _store.orderedItems;
-        final units = record.totalUnits(items);
-        final booksTotal = record.grandTotal(items);
-        final rem = record.remaining(items);
+        final stock = record.stockAmount(items);
+        final total = record.totalAmount(items);
+        final rem = record.remainingBalance(items);
         final hasStarted =
             record.currentIndex > 0 || record.quantities.isNotEmpty;
+
+        final statusLabel = rem > 0
+            ? 'To Pay: ${_fmt(rem)}'
+            : rem < 0
+                ? 'Profit: ${_fmt(rem.abs())}'
+                : 'Settled (0)';
+        final statusBg = rem > 0
+            ? colorScheme.errorContainer
+            : rem < 0
+                ? Colors.green.shade100
+                : colorScheme.primaryContainer;
+        final statusFg = rem > 0
+            ? colorScheme.onErrorContainer
+            : rem < 0
+                ? Colors.green.shade900
+                : colorScheme.onPrimaryContainer;
 
         return Scaffold(
           appBar: AppBar(
@@ -134,7 +142,7 @@ class _MonthSheetHomePageState extends State<MonthSheetHomePage> {
                     builder: (ctx) => AlertDialog(
                       title: const Text('Delete Monthly Sheet?'),
                       content: const Text(
-                        'This will remove this month sheet and its entered quantities.',
+                        'This will remove this monthly sheet and its entered values.',
                       ),
                       actions: [
                         TextButton(
@@ -159,123 +167,120 @@ class _MonthSheetHomePageState extends State<MonthSheetHomePage> {
           body: ListView(
             padding: const EdgeInsets.all(16),
             children: [
-              // Date & Summary Header
+              // Date Selector
               OutlinedButton.icon(
                 onPressed: () => _pickDate(record),
                 icon: const Icon(Icons.calendar_today_outlined, size: 18),
-                label: Text('Sheet Date: ${record.sheetDate} (Tap to change)'),
-              ),
-              const SizedBox(height: 12),
-
-              Row(
-                children: [
-                  Expanded(
-                    child: _StatCard(
-                      label: 'Units Sold',
-                      value: _fmt(units),
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: _StatCard(
-                      label: 'Books / Items Total',
-                      value: _fmt(booksTotal),
-                      highlight: true,
-                    ),
-                  ),
-                ],
+                label: Text('Sheet Date: ${record.sheetDate}'),
+                style: OutlinedButton.styleFrom(
+                  padding: const EdgeInsets.symmetric(vertical: 12),
+                ),
               ),
               const SizedBox(height: 14),
 
-              // Budget & Balance Reconciliation
+              // Summary Card (mobile-optimized, no overflow)
               Card(
                 elevation: 0,
                 shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(16),
+                  borderRadius: BorderRadius.circular(18),
                   side: BorderSide(color: colorScheme.outlineVariant),
                 ),
                 child: Padding(
-                  padding: const EdgeInsets.all(14),
+                  padding: const EdgeInsets.all(16),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                       Text(
-                        'Budget & Account Summary',
+                        'Account Summary',
                         style: textTheme.titleMedium?.copyWith(
                           fontWeight: FontWeight.w700,
                         ),
                       ),
                       const SizedBox(height: 12),
                       TextField(
-                        controller: _budgetCtrl,
+                        controller: _balanceCtrl,
                         keyboardType: TextInputType.number,
+                        textInputAction: TextInputAction.next,
                         onChanged: (_) => _saveMoneyFields(record),
                         decoration: const InputDecoration(
-                          labelText: 'Total balance (budget)',
+                          labelText: 'Balance (Required)',
+                          hintText: 'Amount to pay vendor',
                           isDense: true,
                           border: OutlineInputBorder(),
                         ),
                       ),
                       const SizedBox(height: 10),
-                      Row(
-                        children: [
-                          Expanded(
-                            child: TextField(
-                              controller: _cashCtrl,
-                              keyboardType: TextInputType.number,
-                              onChanged: (_) => _saveMoneyFields(record),
-                              decoration: const InputDecoration(
-                                labelText: 'Cash available',
-                                isDense: true,
-                                border: OutlineInputBorder(),
-                              ),
-                            ),
-                          ),
-                          const SizedBox(width: 10),
-                          Expanded(
-                            child: TextField(
-                              controller: _borrowedCtrl,
-                              keyboardType: TextInputType.number,
-                              onChanged: (_) => _saveMoneyFields(record),
-                              decoration: const InputDecoration(
-                                labelText: 'Borrowed (qarz)',
-                                isDense: true,
-                                border: OutlineInputBorder(),
-                              ),
-                            ),
-                          ),
-                        ],
+                      TextField(
+                        controller: _cashCtrl,
+                        keyboardType: TextInputType.number,
+                        textInputAction: TextInputAction.done,
+                        onChanged: (_) => _saveMoneyFields(record),
+                        decoration: const InputDecoration(
+                          labelText: 'Cash Money (Optional)',
+                          hintText: '0',
+                          isDense: true,
+                          border: OutlineInputBorder(),
+                        ),
                       ),
-                      const SizedBox(height: 12),
+                      const SizedBox(height: 14),
                       const Divider(height: 1),
                       const SizedBox(height: 10),
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          Text(
-                            'Remaining = budget − (books + qarz + cash)',
-                            style: textTheme.bodySmall?.copyWith(
-                              color: colorScheme.onSurfaceVariant,
+                      _SummaryLine(label: 'Stock', value: _fmt(stock)),
+                      _SummaryLine(
+                        label: 'Cash Money',
+                        value: _fmt(record.cashMoney),
+                      ),
+                      const SizedBox(height: 4),
+                      const Divider(height: 1),
+                      const SizedBox(height: 4),
+                      _SummaryLine(
+                        label: 'Total (Stock + Cash Money)',
+                        value: _fmt(total),
+                        bold: true,
+                      ),
+                      _SummaryLine(
+                        label: 'Balance',
+                        value: _fmt(record.balance),
+                        bold: true,
+                      ),
+                      const SizedBox(height: 10),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 14,
+                          vertical: 12,
+                        ),
+                        decoration: BoxDecoration(
+                          color: statusBg,
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        child: Column(
+                          children: [
+                            Text(
+                              'Balance − Total',
+                              style: textTheme.labelSmall?.copyWith(
+                                color: statusFg.withAlpha(210),
+                                fontWeight: FontWeight.w600,
+                              ),
                             ),
-                          ),
-                          Text(
-                            '${rem > 0 ? '▲ Above ' : rem < 0 ? '▼ Below ' : '= '}${_fmt(rem.abs())}',
-                            style: textTheme.titleMedium?.copyWith(
-                              fontWeight: FontWeight.w700,
-                              color: rem < 0
-                                  ? colorScheme.error
-                                  : colorScheme.primary,
+                            const SizedBox(height: 2),
+                            Text(
+                              statusLabel,
+                              textAlign: TextAlign.center,
+                              style: textTheme.titleMedium?.copyWith(
+                                fontWeight: FontWeight.w700,
+                                color: statusFg,
+                              ),
                             ),
-                          ),
-                        ],
+                          ],
+                        ),
                       ),
                     ],
                   ),
                 ),
               ),
-              const SizedBox(height: 16),
+              const SizedBox(height: 18),
 
-              // Counter & List Mode Actions
+              // Primary Action: Start / Continue -> opens List View page
               FilledButton.icon(
                 onPressed: items.isEmpty
                     ? null
@@ -283,97 +288,32 @@ class _MonthSheetHomePageState extends State<MonthSheetHomePage> {
                         Navigator.push(
                           context,
                           MaterialPageRoute(
-                            builder: (_) => CounterWizardPage(
-                              recordId: record.id,
-                              startIndex: hasStarted ? record.currentIndex : 0,
-                            ),
+                            builder: (_) =>
+                                RateListViewPage(recordId: record.id),
                           ),
                         );
                       },
                 icon: const Icon(Icons.play_arrow_rounded),
-                label: Text(
-                  hasStarted
-                      ? 'Continue from where I left (${record.currentIndex + 1} / ${items.length})'
-                      : 'Start Counter (One by One)',
-                ),
+                label: Text(hasStarted ? 'Continue' : 'Start'),
                 style: FilledButton.styleFrom(
                   padding: const EdgeInsets.symmetric(vertical: 16),
                 ),
               ),
               const SizedBox(height: 10),
 
-              if (hasStarted) ...[
-                OutlinedButton.icon(
-                  onPressed: items.isEmpty
-                      ? null
-                      : () {
-                          Navigator.push(
-                            context,
-                            MaterialPageRoute(
-                              builder: (_) => CounterWizardPage(
-                                recordId: record.id,
-                                startIndex: 0,
-                              ),
-                            ),
-                          );
-                        },
-                  icon: const Icon(Icons.restart_alt),
-                  label: const Text('Start from the beginning'),
-                  style: OutlinedButton.styleFrom(
-                    padding: const EdgeInsets.symmetric(vertical: 14),
-                  ),
+              // Single Save Button
+              FilledButton.tonalIcon(
+                onPressed: () => _saveWork(record),
+                icon: const Icon(Icons.check_circle_outline),
+                label: const Text('Save Work'),
+                style: FilledButton.styleFrom(
+                  padding: const EdgeInsets.symmetric(vertical: 15),
                 ),
-                const SizedBox(height: 10),
-              ],
+              ),
+              const SizedBox(height: 10),
 
+              // Summary & PDF Button
               OutlinedButton.icon(
-                onPressed: () {
-                  Navigator.push(
-                    context,
-                    MaterialPageRoute(
-                      builder: (_) => RateListViewPage(recordId: record.id),
-                    ),
-                  );
-                },
-                icon: const Icon(Icons.view_list_outlined),
-                label: const Text('View as List'),
-                style: OutlinedButton.styleFrom(
-                  padding: const EdgeInsets.symmetric(vertical: 14),
-                ),
-              ),
-              const SizedBox(height: 10),
-
-              Row(
-                children: [
-                  Expanded(
-                    child: FilledButton.tonalIcon(
-                      onPressed: () async {
-                        await _saveMoneyFields(record);
-                        if (context.mounted) {
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            const SnackBar(
-                              content: Text('Progress saved for later.'),
-                              behavior: SnackBarBehavior.floating,
-                            ),
-                          );
-                        }
-                      },
-                      icon: const Icon(Icons.bookmark_border),
-                      label: const Text('Save for Later'),
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: FilledButton.tonalIcon(
-                      onPressed: () => _finalizeMonth(record),
-                      icon: const Icon(Icons.check_circle_outline),
-                      label: const Text('Finish & Save'),
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 10),
-              TextButton.icon(
                 onPressed: () {
                   Navigator.push(
                     context,
@@ -383,7 +323,10 @@ class _MonthSheetHomePageState extends State<MonthSheetHomePage> {
                   );
                 },
                 icon: const Icon(Icons.picture_as_pdf_outlined),
-                label: const Text('Preview Summary & Download PDF'),
+                label: const Text('View Summary / Generate PDF'),
+                style: OutlinedButton.styleFrom(
+                  padding: const EdgeInsets.symmetric(vertical: 15),
+                ),
               ),
             ],
           ),
@@ -393,45 +336,41 @@ class _MonthSheetHomePageState extends State<MonthSheetHomePage> {
   }
 }
 
-class _StatCard extends StatelessWidget {
-  const _StatCard({
+class _SummaryLine extends StatelessWidget {
+  const _SummaryLine({
     required this.label,
     required this.value,
-    this.highlight = false,
+    this.bold = false,
   });
 
   final String label;
   final String value;
-  final bool highlight;
+  final bool bold;
 
   @override
   Widget build(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
     final textTheme = Theme.of(context).textTheme;
-    return Container(
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: highlight
-            ? colorScheme.primaryContainer.withAlpha(110)
-            : colorScheme.surfaceContainerLow,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: colorScheme.outlineVariant),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+    final colorScheme = Theme.of(context).colorScheme;
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 5),
+      child: Row(
         children: [
-          Text(
-            label,
-            style: textTheme.labelSmall?.copyWith(
-              color: colorScheme.onSurfaceVariant,
+          Expanded(
+            child: Text(
+              label,
+              style: textTheme.bodyMedium?.copyWith(
+                fontWeight: bold ? FontWeight.w700 : FontWeight.w500,
+                color: bold
+                    ? colorScheme.onSurface
+                    : colorScheme.onSurfaceVariant,
+              ),
             ),
           ),
-          const SizedBox(height: 4),
+          const SizedBox(width: 8),
           Text(
             value,
-            style: textTheme.headlineSmall?.copyWith(
-              fontWeight: FontWeight.w700,
-              color: highlight ? colorScheme.primary : null,
+            style: textTheme.titleSmall?.copyWith(
+              fontWeight: bold ? FontWeight.w700 : FontWeight.w600,
             ),
           ),
         ],

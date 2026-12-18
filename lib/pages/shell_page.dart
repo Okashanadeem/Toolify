@@ -36,7 +36,7 @@ class _ShellPageState extends State<ShellPage> {
     final isAbout = _destination == AppDestination.about;
     final isRateList = _activeToolId == 'monthly_rate_list' && !isAbout;
 
-    String title = 'My Tools';
+    String title = 'Toolify';
     if (isAbout) {
       title = 'About Developer';
     } else if (isRateList) {

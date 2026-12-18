@@ -13,7 +13,7 @@ class MyToolsApp extends StatelessWidget {
     const seed = Color(0xFF0F172A);
 
     return MaterialApp(
-      title: 'My Tools',
+      title: 'Toolify',
       debugShowCheckedModeBanner: false,
       themeMode: ThemeMode.system,
       theme: ThemeData(

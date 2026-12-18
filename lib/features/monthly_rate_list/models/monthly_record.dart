@@ -5,9 +5,8 @@ class MonthlyRecord {
   const MonthlyRecord({
     required this.id,
     required this.sheetDate,
-    required this.budget,
-    required this.cashAvailable,
-    required this.borrowed,
+    required this.balance,
+    required this.cashMoney,
     required this.quantities,
     required this.currentIndex,
     required this.isFinalized,
@@ -18,10 +17,9 @@ class MonthlyRecord {
 
   final String id;
   final String sheetDate; // YYYY-MM-DD
-  final int budget;
-  final int cashAvailable;
-  final int borrowed;
-  final Map<String, int> quantities;
+  final int balance; // Vendor balance to pay (required)
+  final int cashMoney; // Available cash money (optional)
+  final Map<String, int> quantities; // Available stock quantities
   final int currentIndex;
   final bool isFinalized;
   final String updatedAt;
@@ -36,7 +34,8 @@ class MonthlyRecord {
     return total;
   }
 
-  int grandTotal(List<RateItem> catalogItems) {
+  /// Sum of (available qty * price) across all items.
+  int stockAmount(List<RateItem> catalogItems) {
     int total = 0;
     for (final item in catalogItems) {
       final qty = quantities[item.id] ?? 0;
@@ -47,20 +46,24 @@ class MonthlyRecord {
     return total;
   }
 
-  int totalDeductions(List<RateItem> catalogItems) {
-    return grandTotal(catalogItems) + borrowed + cashAvailable;
+  /// Total = Stock + Cash Money.
+  int totalAmount(List<RateItem> catalogItems) {
+    return stockAmount(catalogItems) + cashMoney;
   }
 
-  int remaining(List<RateItem> catalogItems) {
-    return budget - totalDeductions(catalogItems);
+  /// Remaining = Balance - Total.
+  /// Positive (> 0): amount to pay vendor.
+  /// Negative (< 0): profit amount.
+  /// Zero (== 0): settled.
+  int remainingBalance(List<RateItem> catalogItems) {
+    return balance - totalAmount(catalogItems);
   }
 
   MonthlyRecord copyWith({
     String? id,
     String? sheetDate,
-    int? budget,
-    int? cashAvailable,
-    int? borrowed,
+    int? balance,
+    int? cashMoney,
     Map<String, int>? quantities,
     int? currentIndex,
     bool? isFinalized,
@@ -72,9 +75,8 @@ class MonthlyRecord {
     return MonthlyRecord(
       id: id ?? this.id,
       sheetDate: sheetDate ?? this.sheetDate,
-      budget: budget ?? this.budget,
-      cashAvailable: cashAvailable ?? this.cashAvailable,
-      borrowed: borrowed ?? this.borrowed,
+      balance: balance ?? this.balance,
+      cashMoney: cashMoney ?? this.cashMoney,
       quantities: quantities ?? this.quantities,
       currentIndex: currentIndex ?? this.currentIndex,
       isFinalized: isFinalized ?? this.isFinalized,
@@ -89,9 +91,8 @@ class MonthlyRecord {
   Map<String, dynamic> toJson() => {
         'id': id,
         'sheetDate': sheetDate,
-        'budget': budget,
-        'cashAvailable': cashAvailable,
-        'borrowed': borrowed,
+        'balance': balance,
+        'cashMoney': cashMoney,
         'quantities': quantities,
         'currentIndex': currentIndex,
         'isFinalized': isFinalized,
@@ -119,9 +120,9 @@ class MonthlyRecord {
     return MonthlyRecord(
       id: json['id'] as String,
       sheetDate: (json['sheetDate'] as String?) ?? '',
-      budget: (json['budget'] as num?)?.toInt() ?? 0,
-      cashAvailable: (json['cashAvailable'] as num?)?.toInt() ?? 0,
-      borrowed: (json['borrowed'] as num?)?.toInt() ?? 0,
+      balance: ((json['balance'] ?? json['budget']) as num?)?.toInt() ?? 0,
+      cashMoney:
+          ((json['cashMoney'] ?? json['cashAvailable']) as num?)?.toInt() ?? 0,
       quantities: parsedQty,
       currentIndex: (json['currentIndex'] as num?)?.toInt() ?? 0,
       isFinalized: (json['isFinalized'] as bool?) ?? false,
