@@ -93,7 +93,7 @@ class _ToolCard extends StatelessWidget {
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(16),
             border: Border.all(
-              color: colorScheme.outlineVariant.withValues(alpha: 0.6),
+              color: colorScheme.outlineVariant.withAlpha(153),
             ),
           ),
           child: Row(
@@ -102,7 +102,7 @@ class _ToolCard extends StatelessWidget {
                 width: 46,
                 height: 46,
                 decoration: BoxDecoration(
-                  color: colorScheme.primaryContainer.withValues(alpha: 0.7),
+                  color: colorScheme.primaryContainer.withAlpha(179),
                   borderRadius: BorderRadius.circular(12),
                 ),
                 child: Icon(

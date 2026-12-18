@@ -61,7 +61,7 @@ class AboutPage extends StatelessWidget {
             color: colorScheme.surfaceContainerLow,
             borderRadius: BorderRadius.circular(20),
             border: Border.all(
-              color: colorScheme.outlineVariant.withValues(alpha: 0.6),
+              color: colorScheme.outlineVariant.withAlpha(153),
             ),
           ),
           child: Column(
@@ -173,7 +173,7 @@ class _ContactTile extends StatelessWidget {
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(16),
             border: Border.all(
-              color: colorScheme.outlineVariant.withValues(alpha: 0.6),
+              color: colorScheme.outlineVariant.withAlpha(153),
             ),
           ),
           child: Row(
