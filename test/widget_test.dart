@@ -1,3 +1,4 @@
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:my_tools/main.dart';
 
@@ -12,13 +13,15 @@ void main() {
     expect(find.text('Late Attendance Tracker'), findsOneWidget);
 
     // Open the sidebar drawer
-    await tester.tap(find.byTooltip('Open navigation menu'));
+    await tester.tap(find.byIcon(Icons.menu));
     await tester.pumpAndSettle();
 
-    expect(find.text('About / Contact Developer'), findsOneWidget);
+    final aboutTile = find.text('About / Contact Developer');
+    expect(aboutTile, findsOneWidget);
 
     // Navigate to About page
-    await tester.tap(find.text('About / Contact Developer'));
+    await tester.ensureVisible(aboutTile);
+    await tester.tap(aboutTile);
     await tester.pumpAndSettle();
 
     expect(find.text('About Developer'), findsOneWidget);
