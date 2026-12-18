@@ -2,7 +2,11 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:my_tools/features/monthly_rate_list/data/csv_service.dart';
+import 'package:my_tools/features/monthly_rate_list/data/pdf_service.dart';
 import 'package:my_tools/features/monthly_rate_list/data/rate_list_storage.dart';
+import 'package:my_tools/features/monthly_rate_list/models/monthly_record.dart';
+import 'package:my_tools/features/monthly_rate_list/models/rate_item.dart';
+import 'package:my_tools/features/monthly_rate_list/models/rate_section.dart';
 import 'package:my_tools/main.dart';
 
 void main() {
@@ -92,5 +96,50 @@ void main() {
     expect(xlsxPreview.hasErrors, isFalse);
     expect(xlsxPreview.rows.length, 6);
     expect(xlsxPreview.newSectionNames.length, 4);
+  });
+
+  test('PdfService generates A4 PDF with mixed Urdu, English & punctuation',
+      () async {
+    TestWidgetsFlutterBinding.ensureInitialized();
+
+    const sections = [
+      RateSection(id: 's1', name: 'نصاب برائے شعبہ روضہ', sortOrder: 0),
+    ];
+    const items = [
+      RateItem(
+        id: 'i1',
+        sectionId: 's1',
+        code: '058-A',
+        name: 'کلر پنسل (Color pencil)',
+        price: 300,
+        sortOrder: 0,
+      ),
+      RateItem(
+        id: 'i2',
+        sectionId: 's1',
+        code: '066',
+        name: 'اقرا کلرنگ/ڈرائنگ بک: لیول 1',
+        price: 0,
+        sortOrder: 1,
+      ),
+    ];
+    const record = MonthlyRecord(
+      id: 'r1',
+      sheetDate: '2026-12-18',
+      budget: 5000,
+      cashAvailable: 200,
+      borrowed: 100,
+      quantities: {'i1': 3, 'i2': 2},
+      currentIndex: 0,
+      isFinalized: true,
+      updatedAt: '2026-12-18T00:00:00',
+    );
+
+    final bytes = await PdfService.buildRateListPdfBytes(
+      record: record,
+      sections: sections,
+      items: items,
+    );
+    expect(bytes.length, greaterThan(1000));
   });
 }

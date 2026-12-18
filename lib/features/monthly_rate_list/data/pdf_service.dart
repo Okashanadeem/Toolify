@@ -53,16 +53,24 @@ class PdfService {
     required List<RateSection> sections,
     required List<RateItem> items,
   }) async {
-    final regularData =
+    final arabicRegData =
         await rootBundle.load('assets/fonts/NotoNaskhArabic-Regular.ttf');
-    final boldData =
+    final arabicBoldData =
         await rootBundle.load('assets/fonts/NotoNaskhArabic-Bold.ttf');
-    final fontRegular = pw.Font.ttf(regularData);
-    final fontBold = pw.Font.ttf(boldData);
+    final latinRegData =
+        await rootBundle.load('assets/fonts/NotoSans-Regular.ttf');
+    final latinBoldData =
+        await rootBundle.load('assets/fonts/NotoSans-Bold.ttf');
+
+    final fontArabicReg = pw.Font.ttf(arabicRegData);
+    final fontArabicBold = pw.Font.ttf(arabicBoldData);
+    final fontLatinReg = pw.Font.ttf(latinRegData);
+    final fontLatinBold = pw.Font.ttf(latinBoldData);
 
     final theme = pw.ThemeData.withFont(
-      base: fontRegular,
-      bold: fontBold,
+      base: fontArabicReg,
+      bold: fontArabicBold,
+      fontFallback: [fontLatinReg, fontLatinBold],
     );
 
     final pdf = pw.Document(theme: theme);
@@ -114,7 +122,7 @@ class PdfService {
         _SectionTotalEntry(secQty, secAmount),
       ];
 
-      // If whole section fits in remaining space, keep it together; otherwise split cleanly
+      // Keep a section together in the same column if it fits
       if (currentColumn.isNotEmpty &&
           currentColumn.length + secEntries.length > _maxRowsPerColumn &&
           secEntries.length <= _maxRowsPerColumn) {
@@ -136,23 +144,22 @@ class PdfService {
     }
 
     // Pair columns into A4 pages: Right column = even index, Left column = odd index
-    if (allColumns.isNotEmpty) {
-      for (var i = 0; i < allColumns.length; i += 2) {
-        final rightCol = allColumns[i];
-        final leftCol = i + 1 < allColumns.length ? allColumns[i + 1] : null;
-        pdf.addPage(
-          pw.Page(
-            pageFormat: PdfPageFormat.a4,
-            margin: const pw.EdgeInsets.all(20),
-            build: (ctx) => _buildTwoColumnPage(
-              title: 'فہرست کتب  —  تاریخ: $dateDisplay',
-              rightEntries: rightCol,
-              leftEntries: leftCol,
-              fontBold: fontBold,
-            ),
+    for (var i = 0; i < allColumns.length; i += 2) {
+      final rightCol = allColumns[i];
+      final leftCol = i + 1 < allColumns.length ? allColumns[i + 1] : null;
+      pdf.addPage(
+        pw.Page(
+          pageFormat: PdfPageFormat.a4,
+          margin: const pw.EdgeInsets.all(20),
+          build: (ctx) => _buildTwoColumnPage(
+            title: 'فہرست کتب  —  تاریخ: $dateDisplay',
+            rightEntries: rightCol,
+            leftEntries: leftCol,
+            fontArabicBold: fontArabicBold,
+            fontLatinBold: fontLatinBold,
           ),
-        );
-      }
+        ),
+      );
     }
 
     // Summary Page (خلاصہ حساب)
@@ -166,7 +173,8 @@ class PdfService {
           grandQty: grandQty,
           grandAmount: grandAmount,
           record: record,
-          fontBold: fontBold,
+          fontArabicBold: fontArabicBold,
+          fontLatinBold: fontLatinBold,
         ),
       ),
     );
@@ -198,12 +206,13 @@ class PdfService {
     required String title,
     required List<_TableRowEntry> rightEntries,
     required List<_TableRowEntry>? leftEntries,
-    required pw.Font fontBold,
+    required pw.Font fontArabicBold,
+    required pw.Font fontLatinBold,
   }) {
     return pw.Column(
       crossAxisAlignment: pw.CrossAxisAlignment.stretch,
       children: [
-        _headerBox(title, fontBold),
+        _headerBox(title, fontArabicBold),
         pw.SizedBox(height: 8),
         pw.Expanded(
           child: pw.Row(
@@ -211,12 +220,14 @@ class PdfService {
             children: [
               pw.Expanded(
                 child: leftEntries != null
-                    ? _buildHalfTable(leftEntries, fontBold)
+                    ? _buildHalfColumn(
+                        leftEntries, fontArabicBold, fontLatinBold)
                     : pw.SizedBox(),
               ),
               pw.SizedBox(width: 12),
               pw.Expanded(
-                child: _buildHalfTable(rightEntries, fontBold),
+                child: _buildHalfColumn(
+                    rightEntries, fontArabicBold, fontLatinBold),
               ),
             ],
           ),
@@ -225,7 +236,7 @@ class PdfService {
     );
   }
 
-  static pw.Widget _headerBox(String text, pw.Font fontBold) {
+  static pw.Widget _headerBox(String text, pw.Font fontArabicBold) {
     return pw.Container(
       height: 36,
       alignment: pw.Alignment.center,
@@ -236,120 +247,185 @@ class PdfService {
         textDirection: pw.TextDirection.rtl,
         child: pw.Text(
           text,
-          style: pw.TextStyle(font: fontBold, fontSize: 13),
+          style: pw.TextStyle(font: fontArabicBold, fontSize: 13),
         ),
       ),
     );
   }
 
-  static pw.Widget _buildHalfTable(
+  static pw.Widget _buildHalfColumn(
     List<_TableRowEntry> entries,
-    pw.Font fontBold,
+    pw.Font fontArabicBold,
+    pw.Font fontLatinBold,
   ) {
-    const numFmt = pw.TextStyle(fontSize: 9);
-    final rows = <pw.TableRow>[];
+    const double colAmtW = 44;
+    const double colQtyW = 30;
+    const double colPriceW = 32;
+    const double colCodeW = 34;
 
-    // Column header row (RTL order: رقم, تعداد, قیمت, فہرست کتب, کمپیوٹر کوڈ)
-    // Displayed in LTR Table with RTL text inside cells so column 0 is rightmost?
-    // In pdf package Table, columns go left-to-right.
-    // In HTML `<table dir="rtl">`, col 0 (کمپیوٹر کوڈ) is on the RIGHT, and col 4 (رقم) is on the LEFT!
-    // So in LTR Table columns [0..4] from left to right:
-    // [0: رقم, 1: تعداد, 2: قیمت, 3: فہرست کتب, 4: کمپیوٹر کوڈ]
-    rows.add(
-      pw.TableRow(
-        decoration: const pw.BoxDecoration(color: PdfColors.white),
+    final blocks = <pw.Widget>[];
+
+    // Column Header Row (matching HTML .ch: white bg, black bold text)
+    blocks.add(
+      pw.Table(
+        border: pw.TableBorder.all(color: PdfColors.black, width: 1),
+        columnWidths: const {
+          0: pw.FixedColumnWidth(colAmtW),
+          1: pw.FixedColumnWidth(colQtyW),
+          2: pw.FixedColumnWidth(colPriceW),
+          3: pw.FlexColumnWidth(),
+          4: pw.FixedColumnWidth(colCodeW),
+        },
         children: [
-          _cell('رقم', bold: true, fontBold: fontBold, fontSize: 8.5),
-          _cell('تعداد', bold: true, fontBold: fontBold, fontSize: 8.5),
-          _cell('قیمت', bold: true, fontBold: fontBold, fontSize: 8.5),
-          _cell('فہرست کتب', bold: true, fontBold: fontBold, fontSize: 8.5),
-          _cell('کمپیوٹر کوڈ', bold: true, fontBold: fontBold, fontSize: 7.5),
+          pw.TableRow(
+            children: [
+              _cell('رقم', bold: true, fontBold: fontArabicBold, fontSize: 8.5),
+              _cell('تعداد',
+                  bold: true, fontBold: fontArabicBold, fontSize: 8.5),
+              _cell('قیمت', bold: true, fontBold: fontArabicBold, fontSize: 8.5),
+              _cell('فہرست کتب',
+                  bold: true, fontBold: fontArabicBold, fontSize: 8.5),
+              _cell('کمپیوٹر کوڈ',
+                  bold: true, fontBold: fontArabicBold, fontSize: 7.5),
+            ],
+          ),
         ],
       ),
     );
 
+    // Group consecutive _ItemRowEntry into a single Table, while rendering
+    // _SectionHeaderEntry as full-width black banner and _SectionTotalEntry as merged 3-cell row.
+    var itemRows = <pw.TableRow>[];
+
+    void flushItemRows() {
+      if (itemRows.isEmpty) return;
+      blocks.add(
+        pw.Table(
+          border: pw.TableBorder.all(color: PdfColors.black, width: 1),
+          columnWidths: const {
+            0: pw.FixedColumnWidth(colAmtW),
+            1: pw.FixedColumnWidth(colQtyW),
+            2: pw.FixedColumnWidth(colPriceW),
+            3: pw.FlexColumnWidth(),
+            4: pw.FixedColumnWidth(colCodeW),
+          },
+          children: itemRows,
+        ),
+      );
+      itemRows = <pw.TableRow>[];
+    }
+
     for (final entry in entries) {
       if (entry is _SectionHeaderEntry) {
-        rows.add(
-          pw.TableRow(
-            decoration: const pw.BoxDecoration(color: PdfColors.black),
-            children: [
-              pw.SizedBox(),
-              pw.SizedBox(),
-              pw.SizedBox(),
-              pw.Container(
-                padding:
-                    const pw.EdgeInsets.symmetric(horizontal: 4, vertical: 3),
-                alignment: pw.Alignment.center,
-                child: pw.Directionality(
-                  textDirection: pw.TextDirection.rtl,
-                  child: pw.Text(
-                    entry.title,
-                    style: pw.TextStyle(
-                      font: fontBold,
-                      fontSize: 9.5,
-                      color: PdfColors.white,
-                    ),
-                    maxLines: 1,
-                  ),
+        flushItemRows();
+        blocks.add(
+          pw.Container(
+            width: double.infinity,
+            padding: const pw.EdgeInsets.symmetric(horizontal: 6, vertical: 3.5),
+            decoration: pw.BoxDecoration(
+              color: PdfColors.black,
+              border: pw.Border.all(color: PdfColors.black, width: 1),
+            ),
+            alignment: pw.Alignment.center,
+            child: pw.Directionality(
+              textDirection: pw.TextDirection.rtl,
+              child: pw.Text(
+                entry.title,
+                style: pw.TextStyle(
+                  font: fontArabicBold,
+                  fontSize: 9.5,
+                  color: PdfColors.white,
                 ),
+                maxLines: 1,
               ),
-              pw.SizedBox(),
-            ],
+            ),
           ),
         );
       } else if (entry is _ItemRowEntry) {
         final item = entry.item;
         final q = entry.qty;
         final amt = (q > 0 && item.price > 0) ? (q * item.price) : 0;
-        rows.add(
+        itemRows.add(
           pw.TableRow(
             children: [
               _cell(amt > 0 ? '$amt' : '',
-                  bold: true, fontBold: fontBold, style: numFmt, isRtl: false),
+                  bold: true,
+                  fontBold: fontLatinBold,
+                  fontSize: 9,
+                  isRtl: false),
               _cell(q > 0 ? '$q' : '',
-                  bold: true, fontBold: fontBold, style: numFmt, isRtl: false),
+                  bold: true,
+                  fontBold: fontLatinBold,
+                  fontSize: 9,
+                  isRtl: false),
               _cell(item.price > 0 ? '${item.price}' : '-',
-                  bold: true, fontBold: fontBold, style: numFmt, isRtl: false),
+                  bold: true,
+                  fontBold: fontLatinBold,
+                  fontSize: 9,
+                  isRtl: false),
               _cell(item.name,
                   fontSize: 8.5,
                   align: pw.Alignment.centerRight,
-                  isRtl: true),
+                  isRtl: _containsRtl(item.name)),
               _cell(item.code,
-                  bold: true, fontBold: fontBold, fontSize: 8, isRtl: false),
+                  bold: true,
+                  fontBold: fontLatinBold,
+                  fontSize: 8,
+                  isRtl: false),
             ],
           ),
         );
       } else if (entry is _SectionTotalEntry) {
-        rows.add(
-          pw.TableRow(
+        flushItemRows();
+        blocks.add(
+          pw.Container(
             decoration: const pw.BoxDecoration(
               color: PdfColor.fromInt(0xFFE4E4E4),
+              border: pw.Border(
+                top: pw.BorderSide(color: PdfColors.black, width: 1.8),
+                left: pw.BorderSide(color: PdfColors.black, width: 1),
+                right: pw.BorderSide(color: PdfColors.black, width: 1),
+                bottom: pw.BorderSide(color: PdfColors.black, width: 1),
+              ),
             ),
-            children: [
-              _cell('${entry.totalAmount}',
-                  bold: true, fontBold: fontBold, fontSize: 9.5, isRtl: false),
-              _cell('${entry.totalQty}',
-                  bold: true, fontBold: fontBold, fontSize: 9.5, isRtl: false),
-              _cell('', bold: true, fontBold: fontBold),
-              _cell('کل رقم', bold: true, fontBold: fontBold, fontSize: 9.5),
-              _cell('', bold: true, fontBold: fontBold),
-            ],
+            child: pw.Table(
+              border: const pw.TableBorder(
+                verticalInside: pw.BorderSide(color: PdfColors.black, width: 1),
+              ),
+              columnWidths: const {
+                0: pw.FixedColumnWidth(colAmtW),
+                1: pw.FixedColumnWidth(colQtyW),
+                2: pw.FlexColumnWidth(),
+              },
+              children: [
+                pw.TableRow(
+                  children: [
+                    _cell('${entry.totalAmount}',
+                        bold: true,
+                        fontBold: fontLatinBold,
+                        fontSize: 9.5,
+                        isRtl: false),
+                    _cell('${entry.totalQty}',
+                        bold: true,
+                        fontBold: fontLatinBold,
+                        fontSize: 9.5,
+                        isRtl: false),
+                    _cell('کل رقم',
+                        bold: true, fontBold: fontArabicBold, fontSize: 9.5),
+                  ],
+                ),
+              ],
+            ),
           ),
         );
       }
     }
 
-    return pw.Table(
-      border: pw.TableBorder.all(color: PdfColors.black, width: 1),
-      columnWidths: const {
-        0: pw.FixedColumnWidth(44), // رقم
-        1: pw.FixedColumnWidth(30), // تعداد
-        2: pw.FixedColumnWidth(32), // قیمت
-        3: pw.FlexColumnWidth(), // فہرست کتب
-        4: pw.FixedColumnWidth(34), // کمپیوٹر کوڈ
-      },
-      children: rows,
+    flushItemRows();
+
+    return pw.Column(
+      crossAxisAlignment: pw.CrossAxisAlignment.stretch,
+      children: blocks,
     );
   }
 
@@ -359,7 +435,8 @@ class PdfService {
     required int grandQty,
     required int grandAmount,
     required MonthlyRecord record,
-    required pw.Font fontBold,
+    required pw.Font fontArabicBold,
+    required pw.Font fontLatinBold,
   }) {
     final totalDeductions = grandAmount + record.borrowed + record.cashAvailable;
     final remaining = record.budget - totalDeductions;
@@ -372,7 +449,7 @@ class PdfService {
     return pw.Column(
       crossAxisAlignment: pw.CrossAxisAlignment.stretch,
       children: [
-        _headerBox('خلاصہ حساب  —  تاریخ: $dateDisplay', fontBold),
+        _headerBox('خلاصہ حساب  —  تاریخ: $dateDisplay', fontArabicBold),
         pw.SizedBox(height: 10),
 
         // Section-wise summary box
@@ -392,7 +469,7 @@ class PdfService {
                   child: pw.Text(
                     'سیکشن وار کل رقم',
                     style: pw.TextStyle(
-                      font: fontBold,
+                      font: fontArabicBold,
                       fontSize: 12,
                       color: PdfColors.white,
                     ),
@@ -402,10 +479,10 @@ class PdfService {
               pw.Table(
                 border: pw.TableBorder.all(color: PdfColors.black, width: 1),
                 columnWidths: const {
-                  0: pw.FixedColumnWidth(110), // کل رقم
-                  1: pw.FixedColumnWidth(80), // کل تعداد
-                  2: pw.FlexColumnWidth(), // سیکشن
-                  3: pw.FixedColumnWidth(52), // نمبر شمار
+                  0: pw.FixedColumnWidth(110),
+                  1: pw.FixedColumnWidth(80),
+                  2: pw.FlexColumnWidth(),
+                  3: pw.FixedColumnWidth(52),
                 },
                 children: [
                   pw.TableRow(
@@ -413,22 +490,22 @@ class PdfService {
                     children: [
                       _cell('کل رقم',
                           bold: true,
-                          fontBold: fontBold,
+                          fontBold: fontArabicBold,
                           color: PdfColors.white,
                           fontSize: 10),
                       _cell('کل تعداد',
                           bold: true,
-                          fontBold: fontBold,
+                          fontBold: fontArabicBold,
                           color: PdfColors.white,
                           fontSize: 10),
                       _cell('سیکشن',
                           bold: true,
-                          fontBold: fontBold,
+                          fontBold: fontArabicBold,
                           color: PdfColors.white,
                           fontSize: 10),
                       _cell('نمبر شمار',
                           bold: true,
-                          fontBold: fontBold,
+                          fontBold: fontArabicBold,
                           color: PdfColors.white,
                           fontSize: 10),
                     ],
@@ -438,46 +515,66 @@ class PdfService {
                       children: [
                         _cell('${s.totalAmount}',
                             bold: true,
-                            fontBold: fontBold,
+                            fontBold: fontLatinBold,
                             fontSize: 10,
                             isRtl: false),
                         _cell('${s.totalQty}',
                             bold: true,
-                            fontBold: fontBold,
+                            fontBold: fontLatinBold,
                             fontSize: 10,
                             isRtl: false),
                         _cell(s.name,
                             fontSize: 10,
                             align: pw.Alignment.centerRight,
-                            isRtl: true),
+                            isRtl: _containsRtl(s.name)),
                         _cell('${s.index}',
                             bold: true,
-                            fontBold: fontBold,
+                            fontBold: fontLatinBold,
                             fontSize: 10,
                             isRtl: false),
                       ],
                     ),
-                  pw.TableRow(
-                    decoration: const pw.BoxDecoration(
-                      color: PdfColor.fromInt(0xFFE4E4E4),
-                    ),
-                    children: [
-                      _cell('$grandAmount',
-                          bold: true,
-                          fontBold: fontBold,
-                          fontSize: 11,
-                          isRtl: false),
-                      _cell('$grandQty',
-                          bold: true,
-                          fontBold: fontBold,
-                          fontSize: 11,
-                          isRtl: false),
-                      _cell('تمام سیکشنز کی کل رقم',
-                          bold: true, fontBold: fontBold, fontSize: 10.5),
-                      _cell('', bold: true, fontBold: fontBold),
-                    ],
-                  ),
                 ],
+              ),
+              // Merged footer row: تمام سیکشنز کی کل رقم
+              pw.Container(
+                decoration: const pw.BoxDecoration(
+                  color: PdfColor.fromInt(0xFFE4E4E4),
+                  border: pw.Border(
+                    top: pw.BorderSide(color: PdfColors.black, width: 1.8),
+                  ),
+                ),
+                child: pw.Table(
+                  border: const pw.TableBorder(
+                    verticalInside:
+                        pw.BorderSide(color: PdfColors.black, width: 1),
+                  ),
+                  columnWidths: const {
+                    0: pw.FixedColumnWidth(110),
+                    1: pw.FixedColumnWidth(80),
+                    2: pw.FlexColumnWidth(),
+                  },
+                  children: [
+                    pw.TableRow(
+                      children: [
+                        _cell('$grandAmount',
+                            bold: true,
+                            fontBold: fontLatinBold,
+                            fontSize: 11,
+                            isRtl: false),
+                        _cell('$grandQty',
+                            bold: true,
+                            fontBold: fontLatinBold,
+                            fontSize: 11,
+                            isRtl: false),
+                        _cell('تمام سیکشنز کی کل رقم',
+                            bold: true,
+                            fontBold: fontArabicBold,
+                            fontSize: 10.5),
+                      ],
+                    ),
+                  ],
+                ),
               ),
             ],
           ),
@@ -501,7 +598,7 @@ class PdfService {
                   child: pw.Text(
                     'حساب کا خلاصہ',
                     style: pw.TextStyle(
-                      font: fontBold,
+                      font: fontArabicBold,
                       fontSize: 12,
                       color: PdfColors.white,
                     ),
@@ -515,20 +612,44 @@ class PdfService {
                   1: pw.FlexColumnWidth(),
                 },
                 children: [
-                  _accountRow('کل بیلنس (ادارے کی طرف سے دی گئی رقم)',
-                      '${record.budget}', fontBold),
                   _accountRow(
-                      'منہا: تمام سیکشنز کی کل رقم', '$grandAmount', fontBold),
-                  _accountRow('منہا: قرض', '${record.borrowed}', fontBold),
+                    'کل بیلنس (ادارے کی طرف سے دی گئی رقم)',
+                    '${record.budget}',
+                    fontArabicBold,
+                    fontLatinBold,
+                  ),
                   _accountRow(
-                      'منہا: دستیاب نقد', '${record.cashAvailable}', fontBold),
-                  _accountRow('کل منہا رقم', '$totalDeductions', fontBold,
-                      highlight: true),
+                    'منہا: تمام سیکشنز کی کل رقم',
+                    '$grandAmount',
+                    fontArabicBold,
+                    fontLatinBold,
+                  ),
                   _accountRow(
-                      'باقی رقم  (کل بیلنس − کل منہا رقم)',
-                      '${remaining.abs()}',
-                      fontBold,
-                      highlight: true),
+                    'منہا: قرض',
+                    '${record.borrowed}',
+                    fontArabicBold,
+                    fontLatinBold,
+                  ),
+                  _accountRow(
+                    'منہا: دستیاب نقد',
+                    '${record.cashAvailable}',
+                    fontArabicBold,
+                    fontLatinBold,
+                  ),
+                  _accountRow(
+                    'کل منہا رقم',
+                    '$totalDeductions',
+                    fontArabicBold,
+                    fontLatinBold,
+                    highlight: true,
+                  ),
+                  _accountRow(
+                    'باقی رقم  (کل بیلنس − کل منہا رقم)',
+                    '${remaining.abs()}',
+                    fontArabicBold,
+                    fontLatinBold,
+                    highlight: true,
+                  ),
                 ],
               ),
               pw.Container(
@@ -544,7 +665,7 @@ class PdfService {
                   textDirection: pw.TextDirection.rtl,
                   child: pw.Text(
                     verdict,
-                    style: pw.TextStyle(font: fontBold, fontSize: 16),
+                    style: pw.TextStyle(font: fontArabicBold, fontSize: 16),
                   ),
                 ),
               ),
@@ -555,10 +676,16 @@ class PdfService {
     );
   }
 
+  static bool _containsRtl(String text) {
+    return RegExp(r'[\u0600-\u06FF\u0750-\u077F\uFB50-\uFDFF\uFE70-\uFEFF]')
+        .hasMatch(text);
+  }
+
   static pw.TableRow _accountRow(
     String label,
     String value,
-    pw.Font fontBold, {
+    pw.Font fontArabicBold,
+    pw.Font fontLatinBold, {
     bool highlight = false,
   }) {
     final bg = highlight
@@ -568,10 +695,10 @@ class PdfService {
       decoration: pw.BoxDecoration(color: bg),
       children: [
         _cell(value,
-            bold: true, fontBold: fontBold, fontSize: 11.5, isRtl: false),
+            bold: true, fontBold: fontLatinBold, fontSize: 11.5, isRtl: false),
         _cell(label,
             bold: highlight,
-            fontBold: fontBold,
+            fontBold: fontArabicBold,
             fontSize: 10.5,
             align: pw.Alignment.centerRight,
             isRtl: true),
@@ -586,10 +713,9 @@ class PdfService {
     double fontSize = 9,
     pw.Alignment align = pw.Alignment.center,
     PdfColor color = PdfColors.black,
-    pw.TextStyle? style,
     bool isRtl = true,
   }) {
-    final effectiveStyle = (style ?? const pw.TextStyle()).copyWith(
+    final effectiveStyle = pw.TextStyle(
       font: bold ? fontBold : null,
       fontSize: fontSize,
       color: color,
