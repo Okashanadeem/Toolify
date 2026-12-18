@@ -20,13 +20,14 @@ void main() {
     expect(aboutTile, findsOneWidget);
 
     // Navigate to About page
-    await tester.ensureVisible(aboutTile);
     await tester.tap(aboutTile);
     await tester.pumpAndSettle();
 
     expect(find.text('About Developer'), findsOneWidget);
     expect(find.text('Made by Okasha Nadeem'), findsOneWidget);
     expect(find.text('https://okashadev.vercel.app'), findsOneWidget);
+
+    await tester.scrollUntilVisible(find.text('03013343169'), 100);
     expect(find.text('03013343169'), findsOneWidget);
   });
 }
