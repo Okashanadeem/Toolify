@@ -34,8 +34,31 @@ class RateListStore extends ChangeNotifier {
     return null;
   }
 
+  List<MonthlyRecord> get activeDrafts =>
+      _records.where((r) => !r.isFinalized).toList()
+        ..sort((a, b) {
+          final byDate = b.sheetDate.compareTo(a.sheetDate);
+          if (byDate != 0) return byDate;
+          return b.updatedAt.compareTo(a.updatedAt);
+        });
+
   List<MonthlyRecord> get savedRecords =>
-      _records.where((r) => r.isFinalized).toList();
+      _records.where((r) => r.isFinalized).toList()
+        ..sort((a, b) {
+          final byDate = b.sheetDate.compareTo(a.sheetDate);
+          if (byDate != 0) return byDate;
+          return b.updatedAt.compareTo(a.updatedAt);
+        });
+
+  List<MonthlyRecord> get allRecordsSorted {
+    final copy = [..._records];
+    copy.sort((a, b) {
+      final byDate = b.sheetDate.compareTo(a.sheetDate);
+      if (byDate != 0) return byDate;
+      return b.updatedAt.compareTo(a.updatedAt);
+    });
+    return copy;
+  }
 
   List<RateItem> itemsForSection(String sectionId) {
     return _items.where((i) => i.sectionId == sectionId).toList()

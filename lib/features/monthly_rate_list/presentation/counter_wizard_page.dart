@@ -24,6 +24,7 @@ class _CounterWizardPageState extends State<CounterWizardPage> {
   final RateListStore _store = RateListStore.instance;
   late int _index;
   final TextEditingController _qtyCtrl = TextEditingController();
+  final FocusNode _qtyFocusNode = FocusNode();
 
   @override
   void initState() {
@@ -35,6 +36,7 @@ class _CounterWizardPageState extends State<CounterWizardPage> {
   @override
   void dispose() {
     _qtyCtrl.dispose();
+    _qtyFocusNode.dispose();
     super.dispose();
   }
 
@@ -72,11 +74,86 @@ class _CounterWizardPageState extends State<CounterWizardPage> {
     );
   }
 
-  Future<void> _goTo(MonthlyRecord record, int newIndex, int totalCount) async {
+  Future<void> _goTo(
+    MonthlyRecord record,
+    int newIndex,
+    int totalCount, {
+    bool keepKeyboardOpen = false,
+  }) async {
     final clamped = newIndex.clamp(0, totalCount - 1);
     setState(() => _index = clamped);
     await _store.updateMonthlyRecord(record.copyWith(currentIndex: clamped));
     _syncController();
+    if (keepKeyboardOpen && mounted) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) {
+          _qtyFocusNode.requestFocus();
+          _qtyCtrl.selection = TextSelection.fromPosition(
+            TextPosition(offset: _qtyCtrl.text.length),
+          );
+        }
+      });
+    }
+  }
+
+  Future<void> _showJumpDialog(MonthlyRecord record, int totalCount) async {
+    final jumpCtrl = TextEditingController(text: '${_index + 1}');
+    String? errorText;
+
+    final target = await showDialog<int>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) {
+          void submit() {
+            final parsed = int.tryParse(jumpCtrl.text.trim());
+            if (parsed == null || parsed < 1 || parsed > totalCount) {
+              setDialogState(
+                () => errorText = 'Enter a number between 1 and $totalCount',
+              );
+              return;
+            }
+            Navigator.pop(ctx, parsed);
+          }
+
+          return AlertDialog(
+            title: const Text('Jump to Item'),
+            content: TextField(
+              controller: jumpCtrl,
+              keyboardType: TextInputType.number,
+              autofocus: true,
+              textInputAction: TextInputAction.go,
+              onChanged: (_) {
+                if (errorText != null) {
+                  setDialogState(() => errorText = null);
+                }
+              },
+              onSubmitted: (_) => submit(),
+              decoration: InputDecoration(
+                labelText: 'Item number (1 – $totalCount)',
+                hintText: 'e.g. 140',
+                errorText: errorText,
+                border: const OutlineInputBorder(),
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(ctx),
+                child: const Text('Cancel'),
+              ),
+              FilledButton(
+                onPressed: submit,
+                child: const Text('Jump'),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+
+    jumpCtrl.dispose();
+    if (target != null && mounted) {
+      await _goTo(record, target - 1, totalCount);
+    }
   }
 
   void _openListView() {
@@ -162,13 +239,41 @@ class _CounterWizardPageState extends State<CounterWizardPage> {
             ),
             actions: [
               Padding(
-                padding: const EdgeInsets.only(right: 14),
+                padding: const EdgeInsets.only(right: 10),
                 child: Center(
-                  child: Text(
-                    '${safeIndex + 1} / ${items.length}',
-                    style: textTheme.labelLarge?.copyWith(
-                      fontWeight: FontWeight.w700,
-                      color: colorScheme.onSurfaceVariant,
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(20),
+                    onTap: () => _showJumpDialog(record, items.length),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 5,
+                      ),
+                      decoration: BoxDecoration(
+                        color: colorScheme.primaryContainer.withAlpha(140),
+                        borderRadius: BorderRadius.circular(20),
+                        border: Border.all(
+                          color: colorScheme.primary.withAlpha(80),
+                        ),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(
+                            '${safeIndex + 1} / ${items.length}',
+                            style: textTheme.labelMedium?.copyWith(
+                              fontWeight: FontWeight.w700,
+                              color: colorScheme.onPrimaryContainer,
+                            ),
+                          ),
+                          const SizedBox(width: 2),
+                          Icon(
+                            Icons.edit_outlined,
+                            size: 13,
+                            color: colorScheme.onPrimaryContainer,
+                          ),
+                        ],
+                      ),
                     ),
                   ),
                 ),
@@ -254,7 +359,12 @@ class _CounterWizardPageState extends State<CounterWizardPage> {
                                 Expanded(
                                   child: TextField(
                                     controller: _qtyCtrl,
+                                    focusNode: _qtyFocusNode,
                                     keyboardType: TextInputType.number,
+                                    textInputAction:
+                                        safeIndex == items.length - 1
+                                            ? TextInputAction.done
+                                            : TextInputAction.next,
                                     textAlign: TextAlign.center,
                                     style: textTheme.displaySmall?.copyWith(
                                       fontWeight: FontWeight.w700,
@@ -282,6 +392,18 @@ class _CounterWizardPageState extends State<CounterWizardPage> {
                                     onChanged: (v) {
                                       final n = int.tryParse(v.trim()) ?? 0;
                                       _setQuantity(record, item, n);
+                                    },
+                                    onEditingComplete: () {
+                                      if (safeIndex < items.length - 1) {
+                                        _goTo(
+                                          record,
+                                          safeIndex + 1,
+                                          items.length,
+                                          keepKeyboardOpen: true,
+                                        );
+                                      } else {
+                                        _qtyFocusNode.unfocus();
+                                      }
                                     },
                                   ),
                                 ),

@@ -16,6 +16,7 @@ class RateListHomePage extends StatefulWidget {
 
 class _RateListHomePageState extends State<RateListHomePage> {
   final RateListStore _store = RateListStore.instance;
+  bool _onlyThisMonth = false;
 
   @override
   void initState() {
@@ -192,9 +193,22 @@ class _RateListHomePageState extends State<RateListHomePage> {
 
         final totalItems = _store.items.length;
         final totalSections = _store.sections.length;
-        final activeDraft = _store.activeDraft;
-        final savedRecords = _store.savedRecords;
         final catalogItems = _store.orderedItems;
+        final currentMonthPrefix = DateFormat('yyyy-MM').format(DateTime.now());
+        final allSorted = _store.allRecordsSorted;
+        final thisMonthRecords = allSorted
+            .where((r) => r.sheetDate.startsWith(currentMonthPrefix))
+            .toList();
+        final olderRecords = allSorted
+            .where((r) => !r.sheetDate.startsWith(currentMonthPrefix))
+            .toList();
+
+        final visibleDrafts = _onlyThisMonth
+            ? thisMonthRecords.where((r) => !r.isFinalized).toList()
+            : allSorted.where((r) => !r.isFinalized).toList();
+        final visibleSaved = _onlyThisMonth
+            ? thisMonthRecords.where((r) => r.isFinalized).toList()
+            : allSorted.where((r) => r.isFinalized).toList();
 
         return ListView(
           padding: const EdgeInsets.all(16),
@@ -294,7 +308,7 @@ class _RateListHomePageState extends State<RateListHomePage> {
 
             const SizedBox(height: 22),
 
-            // 2. Monthly Sheets Section
+            // 2. Reports Header (New Report button always visible!)
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
@@ -306,36 +320,34 @@ class _RateListHomePageState extends State<RateListHomePage> {
                     letterSpacing: 1.1,
                   ),
                 ),
-                if (activeDraft == null)
-                  FilledButton.icon(
-                    onPressed: _showCreateMonthDialog,
-                    icon: const Icon(Icons.add, size: 18),
-                    label: const Text('New Month'),
-                  ),
+                FilledButton.icon(
+                  onPressed: _showCreateMonthDialog,
+                  icon: const Icon(Icons.add, size: 18),
+                  label: const Text('New Report'),
+                ),
               ],
             ),
             const SizedBox(height: 10),
 
-            // Current Month Sheet (Active Draft)
-            if (activeDraft != null)
-              _CurrentMonthCard(
-                record: activeDraft,
-                stock: activeDraft.stockAmount(catalogItems),
-                balance: activeDraft.balance,
-                remaining: activeDraft.remainingBalance(catalogItems),
-                fmt: _fmt,
-                dateLabel: _formatDateLabel(activeDraft.sheetDate),
-                onOpen: () {
-                  Navigator.push(
-                    context,
-                    MaterialPageRoute(
-                      builder: (_) =>
-                          MonthSheetHomePage(recordId: activeDraft.id),
-                    ),
-                  );
-                },
-              )
-            else
+            // Filter chips: This Month / All (sorted date-wise descending)
+            Row(
+              children: [
+                FilterChip(
+                  label: Text('This Month (${thisMonthRecords.length})'),
+                  selected: _onlyThisMonth,
+                  onSelected: (_) => setState(() => _onlyThisMonth = true),
+                ),
+                const SizedBox(width: 8),
+                FilterChip(
+                  label: Text('All (${allSorted.length})'),
+                  selected: !_onlyThisMonth,
+                  onSelected: (_) => setState(() => _onlyThisMonth = false),
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+
+            if (allSorted.isEmpty)
               Container(
                 padding: const EdgeInsets.all(18),
                 decoration: BoxDecoration(
@@ -349,14 +361,14 @@ class _RateListHomePageState extends State<RateListHomePage> {
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     Text(
-                      'No active monthly sheet',
+                      'No reports yet',
                       style: textTheme.titleMedium?.copyWith(
                         fontWeight: FontWeight.w600,
                       ),
                     ),
                     const SizedBox(height: 4),
                     Text(
-                      'Create a new monthly sheet, enter your vendor balance, and calculate available stock.',
+                      'Create a new report, enter your vendor balance, and calculate available stock.',
                       style: textTheme.bodySmall?.copyWith(
                         color: colorScheme.onSurfaceVariant,
                       ),
@@ -365,26 +377,12 @@ class _RateListHomePageState extends State<RateListHomePage> {
                     FilledButton.icon(
                       onPressed: _showCreateMonthDialog,
                       icon: const Icon(Icons.playlist_add),
-                      label: const Text('Create Monthly Sheet'),
+                      label: const Text('Create New Report'),
                     ),
                   ],
                 ),
-              ),
-
-            const SizedBox(height: 22),
-
-            // Saved Monthly Lists
-            Text(
-              'SAVED MONTHLY LISTS (${savedRecords.length})',
-              style: textTheme.labelSmall?.copyWith(
-                color: colorScheme.onSurfaceVariant,
-                fontWeight: FontWeight.w700,
-                letterSpacing: 1.1,
-              ),
-            ),
-            const SizedBox(height: 10),
-
-            if (savedRecords.isEmpty)
+              )
+            else if (_onlyThisMonth && thisMonthRecords.isEmpty)
               Container(
                 padding: const EdgeInsets.all(20),
                 decoration: BoxDecoration(
@@ -395,31 +393,152 @@ class _RateListHomePageState extends State<RateListHomePage> {
                   ),
                 ),
                 child: Text(
-                  'Saved monthly lists will appear here once you save your work.',
+                  'No reports for this month yet. Tap "New Report" above to create one.',
                   textAlign: TextAlign.center,
                   style: textTheme.bodyMedium?.copyWith(
                     color: colorScheme.onSurfaceVariant,
                   ),
                 ),
               )
-            else
-              for (final rec in savedRecords)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 10),
-                  child: _SavedMonthTile(
-                    record: rec,
-                    dateLabel: _formatDateLabel(rec.sheetDate),
-                    fmt: _fmt,
-                    onTap: () {
-                      Navigator.push(
-                        context,
-                        MaterialPageRoute(
-                          builder: (_) => MonthSummaryPage(recordId: rec.id),
-                        ),
-                      );
-                    },
+            else ...[
+              // This Month section (shown first when in "All" mode too)
+              if (_onlyThisMonth) ...[
+                for (final rec in visibleDrafts)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 12),
+                    child: _CurrentMonthCard(
+                      record: rec,
+                      stock: rec.stockAmount(catalogItems),
+                      balance: rec.balance,
+                      remaining: rec.remainingBalance(catalogItems),
+                      fmt: _fmt,
+                      dateLabel: _formatDateLabel(rec.sheetDate),
+                      onOpen: () {
+                        Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (_) =>
+                                MonthSheetHomePage(recordId: rec.id),
+                          ),
+                        );
+                      },
+                    ),
                   ),
-                ),
+                for (final rec in visibleSaved)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 10),
+                    child: _SavedMonthTile(
+                      record: rec,
+                      dateLabel: _formatDateLabel(rec.sheetDate),
+                      fmt: _fmt,
+                      onTap: () {
+                        Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (_) => MonthSummaryPage(recordId: rec.id),
+                          ),
+                        );
+                      },
+                    ),
+                  ),
+              ] else ...[
+                if (thisMonthRecords.isNotEmpty) ...[
+                  Text(
+                    'THIS MONTH (${thisMonthRecords.length})',
+                    style: textTheme.labelSmall?.copyWith(
+                      color: colorScheme.onSurfaceVariant,
+                      fontWeight: FontWeight.w700,
+                      letterSpacing: 1.1,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  for (final rec in thisMonthRecords)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 10),
+                      child: rec.isFinalized
+                          ? _SavedMonthTile(
+                              record: rec,
+                              dateLabel: _formatDateLabel(rec.sheetDate),
+                              fmt: _fmt,
+                              onTap: () {
+                                Navigator.push(
+                                  context,
+                                  MaterialPageRoute(
+                                    builder: (_) =>
+                                        MonthSummaryPage(recordId: rec.id),
+                                  ),
+                                );
+                              },
+                            )
+                          : _CurrentMonthCard(
+                              record: rec,
+                              stock: rec.stockAmount(catalogItems),
+                              balance: rec.balance,
+                              remaining: rec.remainingBalance(catalogItems),
+                              fmt: _fmt,
+                              dateLabel: _formatDateLabel(rec.sheetDate),
+                              onOpen: () {
+                                Navigator.push(
+                                  context,
+                                  MaterialPageRoute(
+                                    builder: (_) =>
+                                        MonthSheetHomePage(recordId: rec.id),
+                                  ),
+                                );
+                              },
+                            ),
+                    ),
+                  const SizedBox(height: 12),
+                ],
+                if (olderRecords.isNotEmpty) ...[
+                  Text(
+                    'ALL PREVIOUS DATES (${olderRecords.length})',
+                    style: textTheme.labelSmall?.copyWith(
+                      color: colorScheme.onSurfaceVariant,
+                      fontWeight: FontWeight.w700,
+                      letterSpacing: 1.1,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  for (final rec in olderRecords)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 10),
+                      child: rec.isFinalized
+                          ? _SavedMonthTile(
+                              record: rec,
+                              dateLabel: _formatDateLabel(rec.sheetDate),
+                              fmt: _fmt,
+                              onTap: () {
+                                Navigator.push(
+                                  context,
+                                  MaterialPageRoute(
+                                    builder: (_) =>
+                                        MonthSummaryPage(recordId: rec.id),
+                                  ),
+                                );
+                              },
+                            )
+                          : _CurrentMonthCard(
+                              record: rec,
+                              stock: rec.stockAmount(catalogItems),
+                              balance: rec.balance,
+                              remaining: rec.remainingBalance(catalogItems),
+                              fmt: _fmt,
+                              dateLabel: _formatDateLabel(rec.sheetDate),
+                              onOpen: () {
+                                Navigator.push(
+                                  context,
+                                  MaterialPageRoute(
+                                    builder: (_) =>
+                                        MonthSheetHomePage(recordId: rec.id),
+                                  ),
+                                );
+                              },
+                            ),
+                    ),
+                ],
+              ],
+            ],
           ],
         );
       },

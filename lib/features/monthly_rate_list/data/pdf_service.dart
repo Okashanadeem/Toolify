@@ -152,7 +152,8 @@ class PdfService {
           pageFormat: PdfPageFormat.a4,
           margin: const pw.EdgeInsets.all(20),
           build: (ctx) => _buildTwoColumnPage(
-            title: 'فہرست اشیاء  —  تاریخ: $dateDisplay',
+            title: 'فہرست اشیاء',
+            dateDisplay: dateDisplay,
             rightEntries: rightCol,
             leftEntries: leftCol,
             fontArabicBold: fontArabicBold,
@@ -204,6 +205,7 @@ class PdfService {
 
   static pw.Widget _buildTwoColumnPage({
     required String title,
+    required String dateDisplay,
     required List<_TableRowEntry> rightEntries,
     required List<_TableRowEntry>? leftEntries,
     required pw.Font fontArabicBold,
@@ -212,7 +214,7 @@ class PdfService {
     return pw.Column(
       crossAxisAlignment: pw.CrossAxisAlignment.stretch,
       children: [
-        _headerBox(title, fontArabicBold),
+        _headerBox(title, dateDisplay, fontArabicBold, fontLatinBold),
         pw.SizedBox(height: 8),
         pw.Expanded(
           child: pw.Row(
@@ -236,19 +238,37 @@ class PdfService {
     );
   }
 
-  static pw.Widget _headerBox(String text, pw.Font fontArabicBold) {
+  static pw.Widget _headerBox(
+    String urduTitle,
+    String dateDisplay,
+    pw.Font fontArabicBold,
+    pw.Font fontLatinBold,
+  ) {
     return pw.Container(
       height: 36,
+      padding: const pw.EdgeInsets.symmetric(horizontal: 14),
       alignment: pw.Alignment.center,
       decoration: pw.BoxDecoration(
         border: pw.Border.all(color: PdfColors.black, width: 1.5),
       ),
-      child: pw.Directionality(
-        textDirection: pw.TextDirection.rtl,
-        child: pw.Text(
-          text,
-          style: pw.TextStyle(font: fontArabicBold, fontSize: 13),
-        ),
+      child: pw.Row(
+        mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+        children: [
+          pw.Directionality(
+            textDirection: pw.TextDirection.ltr,
+            child: pw.Text(
+              dateDisplay,
+              style: pw.TextStyle(font: fontLatinBold, fontSize: 11.5),
+            ),
+          ),
+          pw.Directionality(
+            textDirection: pw.TextDirection.rtl,
+            child: pw.Text(
+              urduTitle,
+              style: pw.TextStyle(font: fontArabicBold, fontSize: 13),
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -440,16 +460,16 @@ class PdfService {
   }) {
     final totalAmount = stockAmount + record.cashMoney;
     final remaining = record.balance - totalAmount;
-    final verdict = remaining > 0
-        ? 'ادا کرنا ہے: ${remaining}'
+    final String verdictUrdu = remaining > 0
+        ? 'ادا کرنا ہے'
         : remaining < 0
-            ? 'منافع ▲: ${remaining.abs()}'
-            : 'برابر  (کچھ باقی نہیں)';
+            ? 'منافع'
+            : 'برابر';
 
     return pw.Column(
       crossAxisAlignment: pw.CrossAxisAlignment.stretch,
       children: [
-        _headerBox('خلاصہ  —  تاریخ: $dateDisplay', fontArabicBold),
+        _headerBox('خلاصہ', dateDisplay, fontArabicBold, fontLatinBold),
         pw.SizedBox(height: 10),
 
         // Section-wise summary box
@@ -639,11 +659,12 @@ class PdfService {
                     highlight: true,
                   ),
                   _accountRow(
-                    'باقی رقم  (بیلنس − ٹوٹل)',
+                    'باقی رقم',
                     '${remaining.abs()}',
                     fontArabicBold,
                     fontLatinBold,
                     highlight: true,
+                    subLabelLtr: 'Balance - Total',
                   ),
                 ],
               ),
@@ -656,13 +677,41 @@ class PdfService {
                     top: pw.BorderSide(color: PdfColors.black, width: 2),
                   ),
                 ),
-                child: pw.Directionality(
-                  textDirection: pw.TextDirection.rtl,
-                  child: pw.Text(
-                    verdict,
-                    style: pw.TextStyle(font: fontArabicBold, fontSize: 16),
-                  ),
-                ),
+                child: remaining == 0
+                    ? pw.Directionality(
+                        textDirection: pw.TextDirection.rtl,
+                        child: pw.Text(
+                          verdictUrdu,
+                          style:
+                              pw.TextStyle(font: fontArabicBold, fontSize: 16),
+                        ),
+                      )
+                    : pw.Row(
+                        mainAxisAlignment: pw.MainAxisAlignment.center,
+                        children: [
+                          pw.Directionality(
+                            textDirection: pw.TextDirection.ltr,
+                            child: pw.Text(
+                              '${remaining.abs()}',
+                              style: pw.TextStyle(
+                                font: fontLatinBold,
+                                fontSize: 16,
+                              ),
+                            ),
+                          ),
+                          pw.SizedBox(width: 10),
+                          pw.Directionality(
+                            textDirection: pw.TextDirection.rtl,
+                            child: pw.Text(
+                              verdictUrdu,
+                              style: pw.TextStyle(
+                                font: fontArabicBold,
+                                fontSize: 16,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
               ),
             ],
           ),
@@ -682,6 +731,7 @@ class PdfService {
     pw.Font fontArabicBold,
     pw.Font fontLatinBold, {
     bool highlight = false,
+    String? subLabelLtr,
   }) {
     final bg = highlight
         ? const PdfColor.fromInt(0xFFE4E4E4)
@@ -691,12 +741,43 @@ class PdfService {
       children: [
         _cell(value,
             bold: true, fontBold: fontLatinBold, fontSize: 11.5, isRtl: false),
-        _cell(label,
-            bold: highlight,
-            fontBold: fontArabicBold,
-            fontSize: 10.5,
-            align: pw.Alignment.centerRight,
-            isRtl: true),
+        subLabelLtr == null
+            ? _cell(label,
+                bold: highlight,
+                fontBold: fontArabicBold,
+                fontSize: 10.5,
+                align: pw.Alignment.centerRight,
+                isRtl: true)
+            : pw.Container(
+                padding:
+                    const pw.EdgeInsets.symmetric(horizontal: 6, vertical: 3.5),
+                alignment: pw.Alignment.centerRight,
+                child: pw.Column(
+                  crossAxisAlignment: pw.CrossAxisAlignment.end,
+                  children: [
+                    pw.Directionality(
+                      textDirection: pw.TextDirection.rtl,
+                      child: pw.Text(
+                        label,
+                        style: pw.TextStyle(
+                          font: highlight ? fontArabicBold : null,
+                          fontSize: 10.5,
+                        ),
+                      ),
+                    ),
+                    pw.Directionality(
+                      textDirection: pw.TextDirection.ltr,
+                      child: pw.Text(
+                        subLabelLtr,
+                        style: const pw.TextStyle(
+                          fontSize: 8,
+                          color: PdfColors.grey700,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
       ],
     );
   }
