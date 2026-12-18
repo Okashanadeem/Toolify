@@ -46,7 +46,7 @@ jobs:
       - name: Build release APK
         run: |
           set -o pipefail
-          if ! flutter build apk --release 2>&1 | tee /tmp/apk-build.log; then
+          if ! flutter build apk --release --no-shrink 2>&1 | tee /tmp/apk-build.log; then
             echo '### APK Build Error' >> "$GITHUB_STEP_SUMMARY"
             echo '```' >> "$GITHUB_STEP_SUMMARY"
             tail -n 100 /tmp/apk-build.log >> "$GITHUB_STEP_SUMMARY"
