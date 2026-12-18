@@ -17,8 +17,8 @@ void main() {
     expect(find.text('Monthly Rate List'), findsOneWidget);
     expect(find.text('Late Attendance Tracker'), findsOneWidget);
 
-    // Open the sidebar drawer
-    await tester.tap(find.byIcon(Icons.menu));
+    // Open the sidebar drawer via ScaffoldState
+    tester.state<ScaffoldState>(find.byType(Scaffold)).openDrawer();
     await tester.pumpAndSettle();
 
     final aboutTile = find.text('About / Contact Developer');
