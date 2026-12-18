@@ -27,8 +27,12 @@ jobs:
           channel: 'stable'
           cache: true
 
-      - name: Ensure Android Gradle wrapper exists
-        run: flutter create --platforms=android --org com.okashadev --project-name my_tools .
+      - name: Prepare Android project for Flutter
+        run: |
+          cp android/app/src/main/AndroidManifest.xml /tmp/AndroidManifest.xml
+          rm -rf android
+          flutter create --platforms=android --org com.okashadev --project-name my_tools .
+          cp /tmp/AndroidManifest.xml android/app/src/main/AndroidManifest.xml
 
       - name: Install dependencies
         run: flutter pub get
