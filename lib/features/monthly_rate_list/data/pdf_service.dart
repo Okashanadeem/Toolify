@@ -769,7 +769,8 @@ class PdfService {
                       textDirection: pw.TextDirection.ltr,
                       child: pw.Text(
                         subLabelLtr,
-                        style: const pw.TextStyle(
+                        style: pw.TextStyle(
+                          font: fontLatinBold,
                           fontSize: 8,
                           color: PdfColors.grey700,
                         ),
